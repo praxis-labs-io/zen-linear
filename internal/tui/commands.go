@@ -99,12 +99,19 @@ func handleAskAgent(a *App) {
 		}
 		workspace = strings.TrimSpace(workspace)
 
-		go func() {
-			fetchIssue := a.fetchIssueByID
-			if fetchIssue == nil {
-				fetchIssue = a.api.FetchIssueByID
-			}
+		fetchIssue := a.fetchIssueByID
+		if fetchIssue == nil {
+			fetchIssue = a.api.FetchIssueByID
+		}
+		runner := a.agentRunner
+		providerKey := a.config.AgentProvider
+		options := agents.AgentRunOptions{
+			Workspace: workspace,
+			Model:     strings.TrimSpace(a.config.AgentModel),
+			Sandbox:   strings.TrimSpace(a.config.AgentSandbox),
+		}
 
+		go func() {
 			fullIssue, err := fetchIssue(context.Background(), issueID)
 			if err != nil {
 				logger.ErrorWithErr(err, "tui.commands: failed to fetch issue for agent issue_id=%s", issueID)
@@ -115,11 +122,10 @@ func handleAskAgent(a *App) {
 			}
 
 			issueContext := agents.BuildIssueContext(fullIssue)
-			runner := a.agentRunner
 
-			selected, err := agents.ProviderForKey(a.config.AgentProvider, runner.LookPath)
+			selected, err := agents.ProviderForKey(providerKey, runner.LookPath)
 			if err != nil {
-				logger.Error("tui.commands: invalid agent provider provider=%s", a.config.AgentProvider)
+				logger.Error("tui.commands: invalid agent provider provider=%s", providerKey)
 				a.QueueUpdateDraw(func() {
 					a.updateStatusBarWithError(err)
 				})
@@ -132,12 +138,6 @@ func handleAskAgent(a *App) {
 					a.updateStatusBarWithError(fmt.Errorf("agent binary not found for %s", selected.Name()))
 				})
 				return
-			}
-
-			options := agents.AgentRunOptions{
-				Workspace: workspace,
-				Model:     strings.TrimSpace(a.config.AgentModel),
-				Sandbox:   strings.TrimSpace(a.config.AgentSandbox),
 			}
 
 			ctx, cancel := context.WithCancel(context.Background())
@@ -746,9 +746,9 @@ func DefaultCommands(app *App) []Command {
 					fmt.Sprintf("Archive %s - %s?", issue.Identifier, issue.Title),
 					"Archive",
 					func() {
+						archive := a.api.ArchiveIssue
 						go func() {
-							ctx := context.Background()
-							err := a.GetAPI().ArchiveIssue(ctx, issue.ID)
+							err := archive(context.Background(), issue.ID)
 							a.QueueUpdateDraw(func() {
 								if err != nil {
 									logger.ErrorWithErr(err, "tui.commands: failed to archive issue issue=%s", issue.Identifier)

@@ -453,8 +453,9 @@ func (f *IssueFormModal) loadTeams() {
 }
 
 func (f *IssueFormModal) loadStatuses() {
+	fetchStates := f.app.fetchWorkflowStatesFunc
 	fetch := func(teamID string) ([]linearapi.WorkflowState, error) {
-		return f.app.fetchWorkflowStatesFunc(context.Background(), teamID)
+		return fetchStates(context.Background(), teamID)
 	}
 	loadIssueFormOptions(f, warmFor(f, f.app.workflowStates), f.team.id, fetch, func(states []linearapi.WorkflowState) {
 		options := make([]pickerOption, 0, len(states))
@@ -476,7 +477,11 @@ func (f *IssueFormModal) loadStatuses() {
 }
 
 func (f *IssueFormModal) loadAssignees() {
-	loadIssueFormOptions(f, warmFor(f, f.app.GetTeamUsers()), f.team.id, f.app.FetchTeamUsers, func(users []linearapi.User) {
+	fetchUsers := f.app.fetchUsersFunc
+	fetch := func(teamID string) ([]linearapi.User, error) {
+		return fetchUsers(context.Background(), teamID)
+	}
+	loadIssueFormOptions(f, warmFor(f, f.app.GetTeamUsers()), f.team.id, fetch, func(users []linearapi.User) {
 		options := make([]pickerOption, 0, len(users))
 		for _, user := range users {
 			label := user.Name
@@ -495,8 +500,9 @@ func (f *IssueFormModal) loadAssignees() {
 }
 
 func (f *IssueFormModal) loadProjects() {
+	fetchProjects := f.app.fetchProjectsFunc
 	fetch := func(teamID string) ([]linearapi.Project, error) {
-		return f.app.fetchProjectsFunc(context.Background(), teamID)
+		return fetchProjects(context.Background(), teamID)
 	}
 	loadIssueFormOptions(f, warmFor(f, f.app.teamProjects), f.team.id, fetch, func(projects []linearapi.Project) {
 		options := make([]pickerOption, 0, len(projects))
@@ -510,7 +516,16 @@ func (f *IssueFormModal) loadProjects() {
 }
 
 func (f *IssueFormModal) loadCycles() {
-	loadIssueFormOptions(f, warmFor(f, f.app.GetTeamCycles()), f.team.id, f.app.FetchTeamCycles, func(cycles []linearapi.Cycle) {
+	fetchCycles := f.app.fetchCyclesFunc
+	fetch := func(teamID string) ([]linearapi.Cycle, error) {
+		cycles, err := fetchCycles(context.Background(), teamID)
+		if err != nil {
+			return nil, err
+		}
+		sortCyclesForNavigation(cycles)
+		return cycles, nil
+	}
+	loadIssueFormOptions(f, warmFor(f, f.app.GetTeamCycles()), f.team.id, fetch, func(cycles []linearapi.Cycle) {
 		options := make([]pickerOption, 0, len(cycles))
 		for _, cycle := range cycles {
 			label := cycle.DisplayName()
@@ -532,8 +547,9 @@ func (f *IssueFormModal) loadCycles() {
 
 func (f *IssueFormModal) loadLabels() {
 	selected := f.labelsField.SelectedIDs()
+	fetchLabels := f.app.fetchIssueLabelsFunc
 	fetch := func(teamID string) ([]linearapi.IssueLabel, error) {
-		return f.app.fetchIssueLabelsFunc(context.Background(), teamID)
+		return fetchLabels(context.Background(), teamID)
 	}
 	loadIssueFormOptions(f, warmFor(f, f.app.teamLabels), f.team.id, fetch, func(labels []linearapi.IssueLabel) {
 		items := make([]MultiSelectItem, 0, len(labels))
@@ -558,8 +574,9 @@ func (f *IssueFormModal) loadMilestones(projectID string) {
 	}
 
 	f.setPicker(f.milestoneField, "No milestone", nil, f.milestone, f.assignMilestone)
+	fetchMilestones := f.app.fetchMilestonesFunc
 	go func() {
-		milestones, err := f.app.fetchMilestonesFunc(context.Background(), projectID)
+		milestones, err := fetchMilestones(context.Background(), projectID)
 		f.app.QueueUpdateDraw(func() {
 			if generation != f.milestoneGen {
 				return

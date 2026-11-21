@@ -108,10 +108,11 @@ func handleToggleFavorite(a *App) {
 
 func (a *App) addFavorite(label string, target linearapi.FavoriteTarget) {
 	var created linearapi.Favorite
+	create := a.createFavoriteFunc
 	a.runFavoriteAction(
 		func(ctx context.Context) error {
 			var err error
-			created, err = a.createFavoriteFunc(ctx, target)
+			created, err = create(ctx, target)
 			return err
 		},
 		func() {
@@ -125,9 +126,10 @@ func (a *App) addFavorite(label string, target linearapi.FavoriteTarget) {
 
 func (a *App) removeFavorite(favorite linearapi.Favorite) {
 	label := favoriteLabel(favorite)
+	remove := a.deleteFavoriteFunc
 	a.runFavoriteAction(
 		func(ctx context.Context) error {
-			return a.deleteFavoriteFunc(ctx, favorite.ID)
+			return remove(ctx, favorite.ID)
 		},
 		func() {
 			a.favorites = removeFavoriteByID(a.favorites, favorite.ID)
@@ -230,9 +232,10 @@ func planFavoriteLeaveFolder(favorites []linearapi.Favorite, favoriteID, parentI
 }
 
 func (a *App) reparentFavorite(plan favoriteMove) {
+	move := a.moveFavoriteFunc
 	a.runFavoriteAction(
 		func(ctx context.Context) error {
-			return a.moveFavoriteFunc(ctx, plan.FavoriteID, plan.ParentID, plan.SortOrder)
+			return move(ctx, plan.FavoriteID, plan.ParentID, plan.SortOrder)
 		},
 		func() {
 			a.favorites = applyFavoriteMove(a.favorites, plan)
@@ -296,13 +299,14 @@ func (a *App) moveFavorite(node *NavigationNode, delta int) bool {
 		return false
 	}
 
+	updateSort := a.updateFavoriteSortFunc
 	go func() {
 		ctx := context.Background()
-		if err := a.updateFavoriteSortFunc(ctx, plan.MovedID, plan.MovedSort); err != nil {
+		if err := updateSort(ctx, plan.MovedID, plan.MovedSort); err != nil {
 			a.reportFavoriteError(err, "reorder failed favorite_id=%s", plan.MovedID)
 			return
 		}
-		if err := a.updateFavoriteSortFunc(ctx, plan.NeighborID, plan.NeighborSort); err != nil {
+		if err := updateSort(ctx, plan.NeighborID, plan.NeighborSort); err != nil {
 			a.reportFavoriteError(err, "reorder failed favorite_id=%s", plan.NeighborID)
 			return
 		}
