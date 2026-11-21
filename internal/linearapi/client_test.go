@@ -202,8 +202,8 @@ func TestNewClient(t *testing.T) {
 		t.Fatal("NewClientWithToken() returned nil")
 	}
 
-	if client.token != token {
-		t.Errorf("NewClientWithToken() token = %q, want %q", client.token, token)
+	if got := client.Token(); got != token {
+		t.Errorf("NewClientWithToken() token = %q, want %q", got, token)
 	}
 
 	if client.endpoint != DefaultEndpoint {

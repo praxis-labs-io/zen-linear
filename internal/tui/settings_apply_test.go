@@ -23,62 +23,14 @@ import (
 func TestApplySettingsPreservesOAuthBearer(t *testing.T) {
 	var mu sync.Mutex
 	var projectsAuth string
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		auth := r.Header.Get("Authorization")
-		var request struct {
-			Query string `json:"query"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-			http.Error(w, "invalid request", http.StatusBadRequest)
-			return
-		}
-		query := strings.ToLower(request.Query)
-
-		var data any
-		switch {
-		case strings.Contains(query, "viewer"):
-			data = map[string]any{"viewer": map[string]any{
-				"id": "user-1", "name": "Test User", "displayName": "Test User", "email": "test@example.com",
-			}}
-		case strings.Contains(query, "teams"):
-			data = map[string]any{"teams": map[string]any{"nodes": []any{
-				map[string]any{"id": "team-2", "key": "NEX", "name": "Nexa"},
-			}}}
-		case strings.Contains(query, "favorites"):
-			data = map[string]any{"favorites": map[string]any{
-				"nodes":    []any{},
-				"pageInfo": map[string]any{"hasNextPage": false, "endCursor": ""},
-			}}
-		case strings.Contains(query, "projects"):
+	server := newFakeWorkspaceServer(t, func(auth, query string) bool {
+		if strings.Contains(query, "projects") {
 			mu.Lock()
 			projectsAuth = auth
 			mu.Unlock()
-			data = map[string]any{"team": map[string]any{"projects": map[string]any{"nodes": []any{
-				map[string]any{"id": "proj-1", "name": "Website"},
-			}}}}
-		case strings.Contains(query, "states"):
-			data = map[string]any{"team": map[string]any{"states": map[string]any{"nodes": []any{}}}}
-		case strings.Contains(query, "cycles"):
-			data = map[string]any{"team": map[string]any{"cycles": map[string]any{
-				"nodes":    []any{},
-				"pageInfo": map[string]any{"hasNextPage": false, "endCursor": ""},
-			}}}
-		case strings.Contains(query, "issues"):
-			data = map[string]any{"issues": map[string]any{
-				"nodes":    []any{},
-				"pageInfo": map[string]any{"hasNextPage": false, "endCursor": ""},
-			}}
-		default:
-			data = map[string]any{}
 		}
-
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(map[string]any{"data": data}); err != nil {
-			t.Errorf("encode GraphQL response: %v", err)
-		}
-	}))
-	defer server.Close()
+		return true
+	})
 
 	cfg := config.Config{
 		APIEndpoint:  server.URL,
@@ -109,6 +61,137 @@ func TestApplySettingsPreservesOAuthBearer(t *testing.T) {
 		t.Fatalf("Authorization after settings save = %q, want %q", got, "Bearer oauth-token")
 	}
 	waitForRefreshCompletion(t, refreshDone)
+}
+
+func TestApplySettingsSeedsTheRebuiltClientWithTheRotatedToken(t *testing.T) {
+	var mu sync.Mutex
+	var refused []string
+	server := newFakeWorkspaceServer(t, func(auth, query string) bool {
+		if auth == "Bearer rotated-token" {
+			return true
+		}
+		mu.Lock()
+		refused = append(refused, auth)
+		mu.Unlock()
+		return false
+	})
+
+	cfg := config.Config{
+		APIEndpoint:  server.URL,
+		LinearAPIKey: "startup-token",
+		CacheTTL:     time.Minute,
+		PageSize:     10,
+	}
+	var refreshes int
+	app := NewApp(linearapi.ClientConfig{
+		Token:     "startup-token",
+		Endpoint:  server.URL,
+		UseBearer: true,
+		OnUnauthorized: func(context.Context) (string, error) {
+			mu.Lock()
+			refreshes++
+			mu.Unlock()
+			return "rotated-token", nil
+		},
+	}, cfg, nil)
+	startReviewTestApplication(t, app)
+	refreshDone := installRefreshCompletionHook(app)
+
+	if _, err := app.fetchProjectsFunc(context.Background(), "team-2"); err != nil {
+		t.Fatalf("fetchProjectsFunc() before the save: %v", err)
+	}
+
+	tests := []struct {
+		name    string
+		edit    func(*config.Config)
+		reloads bool
+	}{
+		{"connection change", func(c *config.Config) { c.Timeout = 45 * time.Second }, true},
+		{"cache TTL change", func(c *config.Config) { c.CacheTTL = 2 * time.Minute }, false},
+	}
+	for _, tt := range tests {
+		app.app.QueueUpdate(func() {
+			saved := app.config
+			tt.edit(&saved)
+			app.applySettings(saved)
+		})
+		if tt.reloads {
+			waitForRefreshCompletion(t, refreshDone)
+		}
+		if _, err := app.fetchProjectsFunc(context.Background(), "team-2"); err != nil {
+			t.Fatalf("%s: fetchProjectsFunc() after the save: %v", tt.name, err)
+		}
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if refreshes != 1 {
+		t.Fatalf("token refreshes = %d, want 1 (refused %q)", refreshes, refused)
+	}
+	if len(refused) != 1 || refused[0] != "Bearer startup-token" {
+		t.Fatalf("refused Authorization headers = %q, want only the startup token's first request", refused)
+	}
+}
+
+// newFakeWorkspaceServer answers the launch queries with a one-team workspace, refusing with 401 any request authorize rejects.
+func newFakeWorkspaceServer(t *testing.T, authorize func(auth, query string) bool) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			Query string `json:"query"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			http.Error(w, "invalid request", http.StatusBadRequest)
+			return
+		}
+		query := strings.ToLower(request.Query)
+		if !authorize(r.Header.Get("Authorization"), query) {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+
+		var data any
+		switch {
+		case strings.Contains(query, "viewer"):
+			data = map[string]any{"viewer": map[string]any{
+				"id": "user-1", "name": "Test User", "displayName": "Test User", "email": "test@example.com",
+			}}
+		case strings.Contains(query, "teams"):
+			data = map[string]any{"teams": map[string]any{"nodes": []any{
+				map[string]any{"id": "team-2", "key": "NEX", "name": "Nexa"},
+			}}}
+		case strings.Contains(query, "favorites"):
+			data = map[string]any{"favorites": map[string]any{
+				"nodes":    []any{},
+				"pageInfo": map[string]any{"hasNextPage": false, "endCursor": ""},
+			}}
+		case strings.Contains(query, "projects"):
+			data = map[string]any{"team": map[string]any{"projects": map[string]any{"nodes": []any{
+				map[string]any{"id": "proj-1", "name": "Website"},
+			}}}}
+		case strings.Contains(query, "states"):
+			data = map[string]any{"team": map[string]any{"states": map[string]any{"nodes": []any{}}}}
+		case strings.Contains(query, "cycles"):
+			data = map[string]any{"team": map[string]any{"cycles": map[string]any{
+				"nodes":    []any{},
+				"pageInfo": map[string]any{"hasNextPage": false, "endCursor": ""},
+			}}}
+		case strings.Contains(query, "issues"):
+			data = map[string]any{"issues": map[string]any{
+				"nodes":    []any{},
+				"pageInfo": map[string]any{"hasNextPage": false, "endCursor": ""},
+			}}
+		default:
+			data = map[string]any{}
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(map[string]any{"data": data}); err != nil {
+			t.Errorf("encode GraphQL response: %v", err)
+		}
+	}))
+	t.Cleanup(server.Close)
+	return server
 }
 
 func isolateLogging(t *testing.T) {

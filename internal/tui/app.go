@@ -485,6 +485,11 @@ func (a *App) applySettings(newCfg config.Config) {
 	a.config = newCfg
 	a.rebuildCommands()
 
+	token := newCfg.LinearAPIKey
+	if token == old.LinearAPIKey {
+		token = a.api.Token()
+	}
+
 	if newCfg.Theme != old.Theme || newCfg.Density != old.Density || newCfg.RoundedBorders != old.RoundedBorders {
 		a.applyThemeAndDensity()
 	}
@@ -502,7 +507,7 @@ func (a *App) applySettings(newCfg config.Config) {
 	}
 
 	if newCfg.Images != old.Images {
-		a.rebuildImageStore(newCfg.LinearAPIKey, a.apiUseBearer)
+		a.rebuildImageStore(token, a.apiUseBearer)
 		a.updateDetailsView()
 	}
 
@@ -512,12 +517,12 @@ func (a *App) applySettings(newCfg config.Config) {
 			a.pendingSession = &snapshot
 		}
 		logger.Debug("tui.app: connection changed, reloading the workspace")
-		a.reloadWorkspace()
+		a.reloadWorkspace(token)
 		return
 	}
 
 	if newCfg.CacheTTL != old.CacheTTL {
-		a.rebuildLinearDeps()
+		a.rebuildLinearDeps(token)
 	}
 
 	a.restoreModalFocus()
@@ -527,9 +532,9 @@ func (a *App) applySettings(newCfg config.Config) {
 	a.reportPendingWarning()
 }
 
-func (a *App) rebuildLinearDeps() {
+func (a *App) rebuildLinearDeps(token string) {
 	a.linearDeps = newLinearDeps(linearapi.ClientConfig{
-		Token:          a.config.LinearAPIKey,
+		Token:          token,
 		Endpoint:       a.config.APIEndpoint,
 		Timeout:        a.config.Timeout,
 		UseBearer:      a.apiUseBearer,
@@ -537,9 +542,9 @@ func (a *App) rebuildLinearDeps() {
 	}, a.config.CacheTTL)
 }
 
-func (a *App) reloadWorkspace() {
-	a.rebuildLinearDeps()
-	a.rebuildImageStore(a.config.LinearAPIKey, a.apiUseBearer)
+func (a *App) reloadWorkspace(token string) {
+	a.rebuildLinearDeps(token)
+	a.rebuildImageStore(token, a.apiUseBearer)
 
 	logger.Debug("tui.app: resetting cached state before reload")
 	a.resetCachedState()
