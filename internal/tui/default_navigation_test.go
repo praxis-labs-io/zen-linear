@@ -326,3 +326,33 @@ func TestCurrentFetchParamsScopesNavigationSelection(t *testing.T) {
 		})
 	}
 }
+
+func TestDefaultTeamAppliesOnlyInTheDefaultWorkspace(t *testing.T) {
+	tests := []struct {
+		name        string
+		defaultName string
+		active      string
+		wantApplied bool
+	}{
+		{name: "the named default", defaultName: "Main", active: "Main", wantApplied: true},
+		{name: "another workspace", defaultName: "Main", active: "Other", wantApplied: false},
+		{name: "the first with a key", defaultName: "", active: "Main", wantApplied: true},
+		{name: "past the first with a key", defaultName: "", active: "Other", wantApplied: false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			app := newDefaultNavTestApp(t, config.Config{
+				Workspaces:       twoWorkspaces(t),
+				DefaultWorkspace: tc.defaultName,
+				DefaultTeam:      "NEX",
+			})
+			app.activeWorkspaceName = tc.active
+			teams := defaultNavTeams()
+			app.rebuildNavigationTree(teams, nil)
+
+			if got := app.applyDefaultNavigation(context.Background(), teams); got != tc.wantApplied {
+				t.Errorf("applied = %v, want %v", got, tc.wantApplied)
+			}
+		})
+	}
+}

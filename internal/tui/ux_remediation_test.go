@@ -20,6 +20,7 @@ func newUXTestApp(t testing.TB) *App {
 		PageSize: 1,
 		CacheTTL: time.Minute,
 	}, nil)
+	app.navTeams = defaultNavTeams()
 	app.queueUpdateDraw = func(f func()) { f() }
 	app.teamUsers = []linearapi.User{{ID: "user-1", Name: "Test User"}}
 	app.teamCycles = []linearapi.Cycle{{ID: "cycle-1", Name: "Test Cycle", Number: 1}}
@@ -161,36 +162,6 @@ func TestSettingsModalShowsAndBuildsSearchDebounceSetting(t *testing.T) {
 	}
 	if settings.SearchDebounce != "600ms" {
 		t.Fatalf("SearchDebounce = %q, want 600ms", settings.SearchDebounce)
-	}
-}
-
-func TestSettingsModalShowsAndBuildsDefaultNavigationSettings(t *testing.T) {
-	app := newUXTestApp(t)
-	app.config.DefaultTeam = "NEX"
-	app.config.DefaultProject = "Website"
-	modal := app.settingsModal
-
-	modal.Show()
-	defer modal.Hide()
-
-	if got := modal.defaultTeamField.GetText(); got != "NEX" {
-		t.Fatalf("default team field = %q, want NEX", got)
-	}
-	if got := modal.defaultProjectField.GetText(); got != "Website" {
-		t.Fatalf("default project field = %q, want Website", got)
-	}
-
-	modal.defaultTeamField.SetText("ENG")
-	modal.defaultProjectField.SetText("Mobile App")
-	settings, err := modal.settingsFromForm()
-	if err != nil {
-		t.Fatalf("settingsFromForm() error: %v", err)
-	}
-	if settings.DefaultTeam != "ENG" {
-		t.Fatalf("DefaultTeam = %q, want ENG", settings.DefaultTeam)
-	}
-	if settings.DefaultProject != "Mobile App" {
-		t.Fatalf("DefaultProject = %q, want Mobile App", settings.DefaultProject)
 	}
 }
 

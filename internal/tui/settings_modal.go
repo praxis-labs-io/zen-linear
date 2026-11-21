@@ -230,8 +230,7 @@ type SettingsModal struct {
 	agentModelOptions    []string
 	agentModelValues     []string
 	agentWorkspaceField  *tview.InputField
-	defaultTeamField     *tview.InputField
-	defaultProjectField  *tview.InputField
+	startupDefaults      *startupDefaultsRow
 }
 
 func NewSettingsModal(app *App) *SettingsModal {
@@ -271,10 +270,7 @@ func NewSettingsModal(app *App) *SettingsModal {
 	sm.fm.EndRow()
 	sm.updateCheckField = sm.fm.AddPicker("Update check", sm.booleanOptions, booleanOptionIndex(true), nil)
 	sm.fm.EndRow()
-	sm.defaultTeamField = sm.fm.AddInput("Default team", "")
-	sm.fm.SetPlaceholder(sm.defaultTeamField, "blank opens All Issues")
-	sm.defaultProjectField = sm.fm.AddInput("Default project", "")
-	sm.fm.SetPlaceholder(sm.defaultProjectField, "requires a default team")
+	sm.startupDefaults = newStartupDefaultsRow(app, sm.fm)
 
 	sm.fm.BeginSection("Agents")
 	sm.agentProviderField = sm.fm.AddPicker("Provider", sm.agentProviderOptions, 0, func(text string, index int) {
@@ -339,10 +335,13 @@ func (sm *SettingsModal) Show() {
 	sm.setAgentModelOptionsForProvider(selectedProvider)
 	sm.setAgentModelSelection(settings.AgentModel)
 	sm.agentWorkspaceField.SetText(settings.AgentWorkspace)
-	sm.defaultTeamField.SetText(settings.DefaultTeam)
-	sm.defaultProjectField.SetText(settings.DefaultProject)
 
 	sm.fm.Show("settings")
+	sm.startupDefaults.seed(startupDefaults{
+		workspace: settings.DefaultWorkspace,
+		team:      settings.DefaultTeam,
+		project:   settings.DefaultProject,
+	})
 }
 
 func (sm *SettingsModal) currentAgentModelValue() string {
@@ -383,6 +382,7 @@ func (sm *SettingsModal) setAgentProviderOptions(options []string) {
 
 func (sm *SettingsModal) Hide() {
 	logger.Debug("tui.settings: hiding settings modal")
+	sm.startupDefaults.release()
 	sm.fm.Hide("settings")
 }
 
@@ -497,10 +497,10 @@ func (sm *SettingsModal) settingsFromForm() (config.Settings, error) {
 		AgentModel:       agentModel,
 		AgentWorkspace:   strings.TrimSpace(sm.agentWorkspaceField.GetText()),
 		Keybindings:      sm.app.config.Keybindings,
-		DefaultTeam:      strings.TrimSpace(sm.defaultTeamField.GetText()),
-		DefaultProject:   strings.TrimSpace(sm.defaultProjectField.GetText()),
+		DefaultTeam:      sm.startupDefaults.chosen.team,
+		DefaultProject:   sm.startupDefaults.chosen.project,
 		Workspaces:       sm.app.config.Workspaces,
-		DefaultWorkspace: sm.app.config.DefaultWorkspace,
+		DefaultWorkspace: sm.startupDefaults.chosen.workspace,
 	}
 
 	restoreEnvOverrides(&settings, sm.app.fileSettings, sm.app.envOverrides)

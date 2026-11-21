@@ -15,6 +15,10 @@ func (a *App) applyDefaultNavigation(ctx context.Context, teams []linearapi.Team
 	if teamQuery == "" {
 		return false
 	}
+	if !a.isDefaultWorkspaceActive() {
+		logger.Info("tui.app: default team skipped outside the default workspace workspace=%q", a.activeWorkspaceName)
+		return false
+	}
 
 	team := findTeamByKeyOrName(teams, teamQuery)
 	if team == nil {
@@ -87,6 +91,15 @@ func (a *App) applyDefaultNavigation(ctx context.Context, teams []linearapi.Team
 		a.onNavigationSelected(nav)
 	})
 	return true
+}
+
+// The default team and project are picked from the default workspace's lists, so another workspace has no claim on them.
+func (a *App) isDefaultWorkspaceActive() bool {
+	if len(a.config.Workspaces) == 0 {
+		return true
+	}
+	workspace, err := resolveDefaultWorkspace(a.config.Workspaces, a.config.DefaultWorkspace)
+	return err == nil && workspace.Name == a.activeWorkspaceName
 }
 
 func (a *App) findTeamTreeNode(teamID string) *tview.TreeNode {
