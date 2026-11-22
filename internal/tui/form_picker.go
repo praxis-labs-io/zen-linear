@@ -2,6 +2,7 @@ package tui
 
 import (
 	"github.com/gdamore/tcell/v2"
+	"github.com/mattn/go-runewidth"
 	"github.com/rivo/tview"
 )
 
@@ -13,6 +14,7 @@ type FormPicker struct {
 	view     *tview.TextView
 	options  []string
 	selected int
+	loading  string
 	onChange func(text string, index int)
 }
 
@@ -29,6 +31,7 @@ func (fm *FormModal) AddPicker(label string, options []string, selected int, onC
 		selected: -1,
 		onChange: onChange,
 	}
+	view.SetDrawFunc(picker.fitToWidth)
 	rowIdx := fm.packField(label, view)
 	fm.pickers[view] = picker
 	fm.registerFocusable(view, rowIdx)
@@ -37,14 +40,28 @@ func (fm *FormModal) AddPicker(label string, options []string, selected int, onC
 }
 
 // SetPickerOptions replaces the options and handler and clears the selection; set a new one afterwards.
+// It ends a loading state, and a menu that was open on it reopens on the new options.
 func (fm *FormModal) SetPickerOptions(picker *FormPicker, options []string, onChange func(text string, index int)) {
+	wasLoading := picker.isOpen() && picker.loading != ""
 	if picker.isOpen() {
 		picker.closeMenu()
 	}
 	picker.options = append([]string(nil), options...)
 	picker.onChange = onChange
 	picker.selected = -1
+	picker.loading = ""
 	picker.view.SetText("")
+	if wasLoading {
+		picker.openMenu()
+	}
+}
+
+// SetLoading makes the menu one dim row reading text, which commits nothing, until SetPickerOptions replaces it.
+func (picker *FormPicker) SetLoading(text string) {
+	picker.loading = text
+	if picker.isOpen() {
+		picker.openMenu()
+	}
 }
 
 // SetCurrentOption selects index and runs the change handler; an index out of range clears the selection.
@@ -59,6 +76,9 @@ func (picker *FormPicker) SetCurrentOption(index int) {
 	}
 	picker.selected = index
 	picker.view.SetText(picker.options[index])
+	if picker.isOpen() {
+		picker.fm.menu.SetCurrentItem(index)
+	}
 	if picker.onChange != nil {
 		picker.onChange(picker.options[index], index)
 	}
@@ -74,18 +94,40 @@ func (picker *FormPicker) GetCurrentOption() (int, string) {
 
 func (picker *FormPicker) View() tview.Primitive { return picker.view }
 
+// The draw func runs before TextView.Draw takes the view's lock, so setting the text here cannot wedge it.
+func (picker *FormPicker) fitToWidth(_ tcell.Screen, x, y, width, height int) (int, int, int, int) {
+	_, text := picker.GetCurrentOption()
+	if fitted := runewidth.Truncate(text, width, "…"); fitted != picker.view.GetText(false) {
+		picker.view.SetText(fitted)
+	}
+	return x, y, width, height
+}
+
+func (picker *FormPicker) menuOptions() []string {
+	if picker.loading != "" {
+		return []string{picker.loading}
+	}
+	return picker.options
+}
+
 func (picker *FormPicker) IsOpen() bool { return picker.isOpen() }
 
 func (picker *FormPicker) isOpen() bool { return picker.fm.openPicker == picker }
 
 func (picker *FormPicker) openMenu() {
-	if len(picker.options) == 0 || picker.fm.isLocked(picker.view) {
+	if len(picker.menuOptions()) == 0 || picker.fm.isLocked(picker.view) {
 		return
 	}
 	picker.fm.openPicker = picker
 
 	menu := picker.fm.menu
 	menu.Clear()
+	if picker.loading != "" {
+		menu.AddItem(picker.fm.app.themeTags.SecondaryText+picker.loading+"[-]", "", 0, nil)
+		menu.SetSelectedStyle(placeholderStyle(picker.fm.app.theme))
+		return
+	}
+	menu.SetSelectedStyle(picker.fm.menuCursorStyle())
 	for _, option := range picker.options {
 		menu.AddItem(option, "", 0, nil)
 	}
@@ -103,6 +145,9 @@ func (picker *FormPicker) closeMenu() {
 }
 
 func (picker *FormPicker) commitMenu() {
+	if picker.loading != "" {
+		return
+	}
 	index := picker.fm.menu.GetCurrentItem()
 	picker.closeMenu()
 	picker.SetCurrentOption(index)
@@ -168,12 +213,13 @@ func (fm *FormModal) drawOpenMenu(screen tcell.Screen) {
 	fieldX, fieldY, fieldWidth, fieldHeight := frame.GetRect()
 	screenW, screenH := screen.Size()
 	longest := 0
-	for _, option := range picker.options {
-		if width := len(option); width > longest {
+	options := picker.menuOptions()
+	for _, option := range options {
+		if width := runewidth.StringWidth(option); width > longest {
 			longest = width
 		}
 	}
-	x, y, width, height, fits := pickerMenuRect(fieldX, fieldY, fieldWidth, fieldHeight, len(picker.options), longest, screenW, screenH)
+	x, y, width, height, fits := pickerMenuRect(fieldX, fieldY, fieldWidth, fieldHeight, len(options), longest, screenW, screenH)
 	if !fits {
 		picker.closeMenu()
 		return

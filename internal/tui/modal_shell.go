@@ -147,9 +147,7 @@ func (lm *listModal) showPlaceholder(text string) {
 	lm.count = 0
 	lm.list.Clear()
 	lm.list.AddItem(lm.app.themeTags.SecondaryText+text+"[-]", "", 0, nil)
-	lm.list.SetSelectedStyle(tcell.StyleDefault.
-		Foreground(lm.app.theme.SecondaryText).
-		Background(lm.app.theme.ModalBackground()))
+	lm.list.SetSelectedStyle(placeholderStyle(lm.app.theme))
 }
 
 func (lm *listModal) beginRows(count int) {

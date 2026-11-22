@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gdamore/tcell/v2"
 	"github.com/praxis-labs-io/zen-linear/internal/config"
 	"github.com/praxis-labs-io/zen-linear/internal/linearapi"
 )
@@ -276,5 +277,104 @@ func TestWithoutWorkspacesTheRowListsTheCurrentSession(t *testing.T) {
 	}
 	if got := pickerText(row.teamField); got != "Nexa (NEX)" {
 		t.Errorf("team shows %q, want Nexa (NEX)", got)
+	}
+}
+
+func pressKeys(fm *FormModal, keys ...tcell.Key) {
+	capture := fm.frame.GetInputCapture()
+	for _, key := range keys {
+		capture(tcell.NewEventKey(key, 0, tcell.ModNone))
+	}
+}
+
+func drawStartupSection(t *testing.T, app *App, width int) string {
+	t.Helper()
+	fm := app.settingsModal.fm
+	fm.SetActiveSection(slices.IndexFunc(fm.sections, func(s formSection) bool { return s.name == "Startup" }))
+	return strings.Join(drawPrimitiveAt(t, fm.page, width, 30), "\n")
+}
+
+func TestATeamPickerSaysItIsLoadingUntilTheWorkspacesTeamsLand(t *testing.T) {
+	app, queued := newStartupDefaultsTestApp(t, config.Config{Workspaces: twoWorkspaces(t), DefaultWorkspace: "Main"})
+	app.config.APIEndpoint = (&teamsServer{}).start(t)
+	app.activeWorkspaceName = "Main"
+	row := app.settingsModal.startupDefaults
+	fm := app.settingsModal.fm
+	app.settingsModal.Show()
+	waitForLoads(t, queued, 1)
+
+	drawStartupSection(t, app, 100)
+	app.app.SetFocus(row.workspaceField.View())
+	pressKeys(fm, tcell.KeyEnter, tcell.KeyDown, tcell.KeyEnter, tcell.KeyTab, tcell.KeyEnter)
+
+	if !row.teamField.IsOpen() {
+		t.Fatal("Enter on a loading team picker opened nothing")
+	}
+	if screen := drawStartupSection(t, app, 100); !strings.Contains(screen, "│Loading teams…") {
+		t.Fatalf("the open menu does not say the teams are loading:\n%s", screen)
+	}
+	pressKeys(fm, tcell.KeyEnter)
+	if !row.teamField.IsOpen() || pickerText(row.teamField) != noDefaultTeamLabel {
+		t.Fatalf("Enter on the loading row committed %q", pickerText(row.teamField))
+	}
+
+	waitForLoads(t, queued, 1)
+	screen := drawStartupSection(t, app, 100)
+	if !row.teamField.IsOpen() || !strings.Contains(screen, "│Operations (OPS)") || strings.Contains(screen, "Loading teams") {
+		t.Fatalf("the menu did not turn into Other's teams when they landed:\n%s", screen)
+	}
+	pressKeys(fm, tcell.KeyDown, tcell.KeyEnter)
+	if got, want := savedDefaults(t, app), (startupDefaults{workspace: "Other", team: "OPS"}); got != want {
+		t.Errorf("saved %+v, want %+v", got, want)
+	}
+}
+
+func TestAProjectPickerSaysItIsLoadingUntilTheTeamsProjectsLand(t *testing.T) {
+	app, queued := newStartupDefaultsTestApp(t, config.Config{})
+	row := app.settingsModal.startupDefaults
+	fm := app.settingsModal.fm
+	app.settingsModal.Show()
+	waitForLoads(t, queued, 1)
+
+	drawStartupSection(t, app, 100)
+	app.app.SetFocus(row.teamField.View())
+	pressKeys(fm, tcell.KeyEnter, tcell.KeyDown, tcell.KeyEnter, tcell.KeyTab, tcell.KeyEnter)
+
+	if !row.projectField.IsOpen() {
+		t.Fatal("Enter on a loading project picker opened nothing")
+	}
+	if screen := drawStartupSection(t, app, 100); !strings.Contains(screen, "│Loading projects…") {
+		t.Fatalf("the open menu does not say the projects are loading:\n%s", screen)
+	}
+
+	waitForLoads(t, queued, 1)
+	if screen := drawStartupSection(t, app, 100); !strings.Contains(screen, "│Website") || strings.Contains(screen, "Loading projects") {
+		t.Fatalf("the menu did not turn into the team's projects when they landed:\n%s", screen)
+	}
+}
+
+func TestAFailedTeamsLoadStopsSayingItIsLoading(t *testing.T) {
+	app, queued := newStartupDefaultsTestApp(t, config.Config{})
+	app.fetchTeamsFunc = func(context.Context) ([]linearapi.Team, error) { return nil, errors.New("boom") }
+	row := app.settingsModal.startupDefaults
+	app.settingsModal.Show()
+	waitForLoads(t, queued, 1)
+
+	drawStartupSection(t, app, 100)
+	app.app.SetFocus(row.teamField.View())
+	pressKeys(app.settingsModal.fm, tcell.KeyEnter)
+	if screen := drawStartupSection(t, app, 100); strings.Contains(screen, "Loading teams") {
+		t.Fatalf("the menu still says loading after the fetch failed:\n%s", screen)
+	}
+}
+
+func TestTheNoTeamChoiceFitsItsColumn(t *testing.T) {
+	app, queued := newStartupDefaultsTestApp(t, config.Config{})
+	app.pages.SetRect(0, 0, 80, 30)
+	app.settingsModal.Show()
+	waitForLoads(t, queued, 1)
+
+	if screen := drawStartupSection(t, app, 80); !strings.Contains(screen, "│"+noDefaultTeamLabel+" ") {
+		t.Fatalf("the team field does not show %q whole at 80 columns:\n%s", noDefaultTeamLabel, screen)
 	}
 }

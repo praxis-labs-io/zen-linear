@@ -16,7 +16,7 @@ import (
 const (
 	firstWorkspaceLabel = "First with a key"
 	currentSessionLabel = "Current session"
-	noDefaultTeamLabel  = "None (All Issues)"
+	noDefaultTeamLabel  = "All Issues"
 	noDefaultProject    = "None"
 	notFoundSuffix      = " (not found)"
 )
@@ -138,6 +138,7 @@ func (row *startupDefaultsRow) loadTeams() {
 		row.showTeams(slices.Clone(row.app.navTeams))
 		return
 	}
+	row.teamField.SetLoading("Loading teams…")
 	fetch := deps.fetchTeamsFunc
 	go func() {
 		teams, err := fetch(context.Background())
@@ -148,6 +149,7 @@ func (row *startupDefaultsRow) loadTeams() {
 			if err != nil {
 				logger.ErrorWithErr(err, "tui.settings: failed to load teams for default team workspace=%q", row.chosen.workspace)
 				row.fm.SetStatus("Could not load teams for "+row.workspaceLabel(), true)
+				row.renderTeams()
 				return
 			}
 			row.showTeams(teams)
@@ -172,6 +174,7 @@ func (row *startupDefaultsRow) loadProjects() {
 		return
 	}
 	teamID, teamName := team.ID, team.Name
+	row.projectField.SetLoading("Loading projects…")
 	fetch := row.source.fetchProjectsFunc
 	go func() {
 		projects, err := fetch(context.Background(), teamID)
@@ -182,6 +185,7 @@ func (row *startupDefaultsRow) loadProjects() {
 			if err != nil {
 				logger.ErrorWithErr(err, "tui.settings: failed to load projects for default project team_id=%s", teamID)
 				row.fm.SetStatus("Could not load projects for "+teamName, true)
+				row.renderProjects()
 				return
 			}
 			row.fm.SetStatus("", false)

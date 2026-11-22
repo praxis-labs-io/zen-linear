@@ -166,7 +166,7 @@ func NewFormModal(app *App, title string) *FormModal {
 	fm.menu = tview.NewList().
 		ShowSecondaryText(false).
 		SetMainTextStyle(tcell.StyleDefault.Background(app.theme.ModalBackground()).Foreground(app.theme.Foreground)).
-		SetSelectedStyle(tcell.StyleDefault.Background(app.theme.Accent).Foreground(app.theme.InverseTextColor())).
+		SetSelectedStyle(fm.menuCursorStyle()).
 		SetHighlightFullLine(true)
 	fm.menu.SetBackgroundColor(app.theme.ModalBackground()).
 		SetBorder(true).
@@ -180,6 +180,10 @@ func NewFormModal(app *App, title string) *FormModal {
 }
 
 func (fm *FormModal) SetMaxWidth(w int) { fm.maxWidth = w }
+
+func (fm *FormModal) menuCursorStyle() tcell.Style {
+	return tcell.StyleDefault.Background(fm.app.theme.Accent).Foreground(fm.app.theme.InverseTextColor())
+}
 
 func (fm *FormModal) SetTitle(title string) {
 	fm.title = title
