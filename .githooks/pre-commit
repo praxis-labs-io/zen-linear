@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Lints the packages holding staged Go files, as they stand in the working tree.
+set -euo pipefail
+
+files=()
+while IFS= read -r -d '' file; do
+	files+=("$file")
+done < <(git diff --cached --name-only --diff-filter=ACMR -z -- '*.go')
+
+((${#files[@]})) || exit 0
+
+unformatted=$(gofmt -l "${files[@]}")
+if [ -n "$unformatted" ]; then
+	echo "pre-commit: gofmt would change these files. Run make fmt-fix." >&2
+	echo "$unformatted" >&2
+	exit 1
+fi
+
+packages=()
+while IFS= read -r dir; do
+	packages+=("./$dir")
+done < <(printf '%s\n' "${files[@]}" | xargs -n1 dirname | sort -u)
+
+golangci-lint run "${packages[@]}"

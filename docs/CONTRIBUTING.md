@@ -13,9 +13,10 @@ git config core.hooksPath .githooks
 make install
 ```
 
-The hook wiring matters. `.githooks/pre-push` is tracked and rejects pushes to
-`main`; untracked `.git/hooks/` files do not survive a clone, which is why it
-lives in the repo. Do not reach for `--no-verify`.
+The hook wiring matters. `.githooks/pre-commit` runs gofmt and golangci-lint on
+the packages a commit touches, and `.githooks/pre-push` rejects pushes to `main`.
+Untracked `.git/hooks/` files do not survive a clone, which is why they live in
+the repo. Do not reach for `--no-verify`.
 
 `make install` builds this tree into `~/.local/bin/zen-linear`. Run it after
 every change or you keep testing the old binary.

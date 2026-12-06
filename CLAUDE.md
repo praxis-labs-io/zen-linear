@@ -44,6 +44,8 @@ make install          # build to ~/.local/bin/zen-linear
 go test ./internal/tui/ -run TestName   # single test
 ```
 
+`.githooks/pre-commit` runs gofmt and golangci-lint on the packages a commit touches, so a lint failure stops the commit rather than the push.
+
 Run checks directly, never through a pipe that swallows exit codes (`make lint | tail` reports success on failure — this let broken commits through repeatedly). The reader-facing copy of this table is in [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 
 ### Lint version pin
