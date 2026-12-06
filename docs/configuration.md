@@ -114,13 +114,26 @@ ties. Omit it to sort by most recently updated.
 | --- | --- | --- |
 | `workspaces` | none | a list of `{ "name": …, "api_key_env": … }` |
 | `default_workspace` | none | a workspace name |
-| `default_team` | none | a team name |
+| `default_team` | none | a team key or name |
 | `default_project` | none | a project name |
 | `session_restore` | `true` | a boolean |
 | `update_check` | `true` | a boolean |
 
 `workspaces` reads each key from the named environment variable. **Keys are
 never stored in the file.** See [install.md](install.md) for the auth paths.
+
+`default_team` and `default_project` belong to the default workspace and apply
+only when the app opens on it. Left unset, `default_workspace` means the first
+workspace whose key is set. Without a `workspaces` list, or when the session
+signs in without any workspace's key, they apply to whatever the session signs
+in to. A `default_workspace` whose key is not set skips them and says so.
+
+In the settings form the three are one row of pickers under Startup. The team
+picker lists the chosen workspace's teams, fetched with that workspace's own
+key, and the project picker lists the chosen team's projects. Changing one
+clears the ones after it. A saved value the list does not hold is kept and
+marked "(not found)", and a workspace whose key is not set says so on the hint
+line.
 
 `session_restore` reopens the last workspace, list, filters, search and focused
 issue, saved to `~/.zen-linear/session.json` on quit. It is on by default,

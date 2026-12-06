@@ -11,17 +11,36 @@ import (
 )
 
 type defaultPlace struct {
-	team    string
-	project string
+	team               string
+	project            string
+	isDefaultWorkspace bool
+	workspaceErr       error
 }
 
 func (a *App) defaultPlace() defaultPlace {
-	return defaultPlace{team: a.config.DefaultTeam, project: a.config.DefaultProject}
+	isActive, err := a.isDefaultWorkspaceActive()
+	return defaultPlace{
+		team:               a.config.DefaultTeam,
+		project:            a.config.DefaultProject,
+		isDefaultWorkspace: isActive,
+		workspaceErr:       err,
+	}
 }
 
 func (a *App) applyDefaultNavigation(ctx context.Context, teams []linearapi.Team, place defaultPlace, fetchers teamChildFetchers) bool {
 	teamQuery := strings.TrimSpace(place.team)
 	if teamQuery == "" {
+		return false
+	}
+	if err := place.workspaceErr; err != nil {
+		logger.Warning("tui.app: default team skipped, default workspace unresolved team=%q err=%v", teamQuery, err)
+		a.queueUpdateDraw(func() {
+			a.flashError(fmt.Sprintf("Default team %q skipped: %v", teamQuery, err))
+		})
+		return false
+	}
+	if !place.isDefaultWorkspace {
+		logger.Info("tui.app: default team skipped outside the default workspace team=%q", teamQuery)
 		return false
 	}
 
@@ -96,6 +115,18 @@ func (a *App) applyDefaultNavigation(ctx context.Context, teams []linearapi.Team
 		a.onNavigationSelected(nav)
 	})
 	return true
+}
+
+// The default team and project belong to the default workspace; a session no entry names cannot be told apart from it, so it keeps them.
+func (a *App) isDefaultWorkspaceActive() (bool, error) {
+	if len(a.config.Workspaces) == 0 || a.activeWorkspaceName == "" {
+		return true, nil
+	}
+	workspace, err := resolveDefaultWorkspace(a.config.Workspaces, a.config.DefaultWorkspace)
+	if err != nil {
+		return false, err
+	}
+	return workspace.APIKey() == a.config.LinearAPIKey, nil
 }
 
 func (a *App) findTeamTreeNode(teamID string) *tview.TreeNode {

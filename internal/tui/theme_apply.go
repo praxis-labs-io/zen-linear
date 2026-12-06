@@ -178,6 +178,12 @@ func selectionStyle(theme Theme) tcell.Style {
 		Bold(true)
 }
 
+func placeholderStyle(theme Theme) tcell.Style {
+	return tcell.StyleDefault.
+		Foreground(theme.SecondaryText).
+		Background(theme.ModalBackground())
+}
+
 func (a *App) listSelectionStyle() tcell.Style {
 	return tcell.StyleDefault.
 		Foreground(a.theme.InverseTextColor()).

@@ -921,3 +921,21 @@ func TestTheArrowsWalkTheWholeSidebar(t *testing.T) {
 		t.Fatal("Enter on Save did not press it")
 	}
 }
+
+func TestAPickerTooNarrowForItsChoiceEndsItInAnEllipsis(t *testing.T) {
+	app := newUXTestApp(t)
+	app.pages.SetRect(0, 0, 80, 24)
+	fm := NewFormModal(app, "Test")
+	fm.AddPicker("Workspace", []string{"Current session"}, 0, nil)
+	team := fm.AddPicker("Team", []string{"Engineering Operations (OPS)"}, 0, nil)
+	fm.AddPicker("Project", []string{"None"}, 0, nil)
+	fm.Show("form_test")
+
+	screen := strings.Join(drawPrimitiveAt(t, fm.page, 80, 24), "\n")
+	if !strings.Contains(screen, "│Engineering Operat…│") {
+		t.Fatalf("the long choice is not cut to its column with an ellipsis:\n%s", screen)
+	}
+	if _, text := team.GetCurrentOption(); text != "Engineering Operations (OPS)" {
+		t.Errorf("the cut reached the value: %q", text)
+	}
+}

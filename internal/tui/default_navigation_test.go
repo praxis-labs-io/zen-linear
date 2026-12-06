@@ -326,3 +326,79 @@ func TestCurrentFetchParamsScopesNavigationSelection(t *testing.T) {
 		})
 	}
 }
+
+func TestDefaultTeamAppliesOnlyInTheDefaultWorkspace(t *testing.T) {
+	tests := []struct {
+		name        string
+		defaultName string
+		active      string
+		token       string
+		wantApplied bool
+	}{
+		{name: "the named default", defaultName: "Main", active: "Main", token: "main-key", wantApplied: true},
+		{name: "another workspace", defaultName: "Main", active: "Other", token: "other-key", wantApplied: false},
+		{name: "the first with a key", defaultName: "", active: "Main", token: "main-key", wantApplied: true},
+		{name: "past the first with a key", defaultName: "", active: "Other", token: "other-key", wantApplied: false},
+		{name: "a session on no configured workspace", defaultName: "Main", active: "", token: "oauth-token", wantApplied: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			app := newDefaultNavTestApp(t, config.Config{
+				Workspaces:       twoWorkspaces(t),
+				DefaultWorkspace: tc.defaultName,
+				DefaultTeam:      "NEX",
+				LinearAPIKey:     tc.token,
+			})
+			app.activeWorkspaceName = tc.active
+			teams := defaultNavTeams()
+			app.rebuildNavigationTree(teams, nil)
+
+			if got := app.applyDefaultNavigation(context.Background(), teams, app.defaultPlace(), app.teamChildFetchers()); got != tc.wantApplied {
+				t.Errorf("applied = %v, want %v", got, tc.wantApplied)
+			}
+		})
+	}
+}
+
+func TestDefaultTeamAppliesToAWorkspaceSharingTheDefaultsKey(t *testing.T) {
+	t.Setenv("ZEN_TEST_KEY_SHARED", "shared-key")
+	app := newDefaultNavTestApp(t, config.Config{
+		Workspaces: []config.Workspace{
+			{Name: "A", APIKeyEnv: "ZEN_TEST_KEY_SHARED"},
+			{Name: "B", APIKeyEnv: "ZEN_TEST_KEY_SHARED"},
+		},
+		DefaultWorkspace: "B",
+		DefaultTeam:      "NEX",
+		LinearAPIKey:     "shared-key",
+	})
+	app.activeWorkspaceName = "A"
+	teams := defaultNavTeams()
+	app.rebuildNavigationTree(teams, nil)
+
+	if !app.applyDefaultNavigation(context.Background(), teams, app.defaultPlace(), app.teamChildFetchers()) {
+		t.Error("the default team was skipped on the default workspace's own key")
+	}
+}
+
+func TestADefaultWorkspaceWithNoKeySaysWhyTheTeamWasSkipped(t *testing.T) {
+	t.Setenv("ZEN_TEST_KEY_MAIN", "main-key")
+	app := newDefaultNavTestApp(t, config.Config{
+		Workspaces: []config.Workspace{
+			{Name: "Main", APIKeyEnv: "ZEN_TEST_KEY_MAIN"},
+			{Name: "Work", APIKeyEnv: "ZEN_TEST_KEY_UNSET"},
+		},
+		DefaultWorkspace: "Work",
+		DefaultTeam:      "NEX",
+		LinearAPIKey:     "main-key",
+	})
+	app.activeWorkspaceName = "Main"
+	teams := defaultNavTeams()
+	app.rebuildNavigationTree(teams, nil)
+
+	if app.applyDefaultNavigation(context.Background(), teams, app.defaultPlace(), app.teamChildFetchers()) {
+		t.Fatal("the default team applied to a workspace that is not the default")
+	}
+	if !strings.Contains(app.statusMessage, "ZEN_TEST_KEY_UNSET") {
+		t.Errorf("statusMessage = %q, want it to name the unset key", app.statusMessage)
+	}
+}
