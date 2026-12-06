@@ -178,7 +178,7 @@ func (a *App) onNavigationSelected(node *NavigationNode, issueID ...string) {
 			IsTeam: true,
 		}
 		if node.TeamID != "" {
-			go a.preloadTeamMetadataFunc(node.TeamID)
+			a.preloadTeamMetadataFunc(node.TeamID)
 		}
 		a.refreshIssuesWithFocusChange(false, node.IssueID)
 		return
@@ -187,32 +187,39 @@ func (a *App) onNavigationSelected(node *NavigationNode, issueID ...string) {
 	a.selectedNavigation = node
 
 	if node.TeamID != "" {
-		go a.preloadTeamMetadataFunc(node.TeamID)
+		a.preloadTeamMetadataFunc(node.TeamID)
 	}
 
 	a.refreshIssuesWithFocusChange(false, issueID...)
 }
 
 func (a *App) preloadTeamMetadata(teamID string) {
-	logger.Debug("tui.app: preloading team metadata team_id=%s", teamID)
-	ctx := context.Background()
-	_ = a.cache.PreloadTeamMetadata(ctx, teamID)
+	teamCache := a.cache
+	generation := a.resetGeneration.Load()
+	go func() {
+		logger.Debug("tui.app: preloading team metadata team_id=%s", teamID)
+		ctx := context.Background()
+		_ = teamCache.PreloadTeamMetadata(ctx, teamID)
 
-	users, _ := a.cache.GetUsers(ctx, teamID)
-	projects, _ := a.cache.GetProjects(ctx, teamID)
-	states, _ := a.cache.GetWorkflowStates(ctx, teamID)
-	cycles, _ := a.cache.GetCycles(ctx, teamID)
-	labels, _ := a.cache.GetIssueLabels(ctx, teamID)
+		users, _ := teamCache.GetUsers(ctx, teamID)
+		projects, _ := teamCache.GetProjects(ctx, teamID)
+		states, _ := teamCache.GetWorkflowStates(ctx, teamID)
+		cycles, _ := teamCache.GetCycles(ctx, teamID)
+		labels, _ := teamCache.GetIssueLabels(ctx, teamID)
 
-	logger.Debug("tui.app: loaded team metadata team_id=%s users_count=%d projects_count=%d states_count=%d cycles_count=%d", teamID, len(users), len(projects), len(states), len(cycles))
-	a.app.QueueUpdateDraw(func() {
-		a.teamUsers = users
-		a.teamProjects = projects
-		a.workflowStates = states
-		a.teamCycles = cycles
-		a.teamLabels = labels
-		a.metadataTeamID = teamID
-	})
+		logger.Debug("tui.app: loaded team metadata team_id=%s users_count=%d projects_count=%d states_count=%d cycles_count=%d", teamID, len(users), len(projects), len(states), len(cycles))
+		a.QueueUpdateDraw(func() {
+			if generation != a.resetGeneration.Load() {
+				return
+			}
+			a.teamUsers = users
+			a.teamProjects = projects
+			a.workflowStates = states
+			a.teamCycles = cycles
+			a.teamLabels = labels
+			a.metadataTeamID = teamID
+		})
+	}()
 }
 
 // Also writes the in-memory config, so a later settings save records the choice instead of reverting it.

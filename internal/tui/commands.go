@@ -99,12 +99,19 @@ func handleAskAgent(a *App) {
 		}
 		workspace = strings.TrimSpace(workspace)
 
-		go func() {
-			fetchIssue := a.fetchIssueByID
-			if fetchIssue == nil {
-				fetchIssue = a.api.FetchIssueByID
-			}
+		fetchIssue := a.fetchIssueByID
+		if fetchIssue == nil {
+			fetchIssue = a.api.FetchIssueByID
+		}
+		runner := a.agentRunner
+		providerKey := a.config.AgentProvider
+		options := agents.AgentRunOptions{
+			Workspace: workspace,
+			Model:     strings.TrimSpace(a.config.AgentModel),
+			Sandbox:   strings.TrimSpace(a.config.AgentSandbox),
+		}
 
+		go func() {
 			fullIssue, err := fetchIssue(context.Background(), issueID)
 			if err != nil {
 				logger.ErrorWithErr(err, "tui.commands: failed to fetch issue for agent issue_id=%s", issueID)
@@ -115,11 +122,10 @@ func handleAskAgent(a *App) {
 			}
 
 			issueContext := agents.BuildIssueContext(fullIssue)
-			runner := a.agentRunner
 
-			selected, err := agents.ProviderForKey(a.config.AgentProvider, runner.LookPath)
+			selected, err := agents.ProviderForKey(providerKey, runner.LookPath)
 			if err != nil {
-				logger.Error("tui.commands: invalid agent provider provider=%s", a.config.AgentProvider)
+				logger.Error("tui.commands: invalid agent provider provider=%s", providerKey)
 				a.QueueUpdateDraw(func() {
 					a.updateStatusBarWithError(err)
 				})
@@ -134,37 +140,35 @@ func handleAskAgent(a *App) {
 				return
 			}
 
-			options := agents.AgentRunOptions{
-				Workspace: workspace,
-				Model:     strings.TrimSpace(a.config.AgentModel),
-				Sandbox:   strings.TrimSpace(a.config.AgentSandbox),
-			}
-
 			ctx, cancel := context.WithCancel(context.Background())
+			shown := make(chan *AgentOutputModal, 1)
 			a.QueueUpdateDraw(func() {
+				output := a.agentOutputModal
 				title := fmt.Sprintf("%s Output", selected.Name())
-				a.agentOutputModal.Show(title, cancel)
-				a.agentOutputModal.AppendLine(fmt.Sprintf("Starting %s agent run...", selected.Name()))
+				output.Show(title, cancel)
+				output.AppendLine(fmt.Sprintf("Starting %s agent run...", selected.Name()))
+				shown <- output
 			})
+			output := <-shown
 
 			runErr := runner.Run(ctx, selected, prompt, issueContext, options, func(event agents.AgentEvent) {
-				a.agentOutputModal.AppendEvent(event)
+				output.AppendEvent(event)
 			}, func(line string) {
-				a.agentOutputModal.AppendRawLine(line)
+				output.AppendRawLine(line)
 			}, func(runErr error) {
-				a.agentOutputModal.AppendLine(fmt.Sprintf("error: %v", runErr))
+				output.AppendLine(fmt.Sprintf("error: %v", runErr))
 			})
 
 			if runErr != nil {
 				a.QueueUpdateDraw(func() {
-					a.agentOutputModal.AppendLine(fmt.Sprintf("error: %v", runErr))
-					a.agentOutputModal.FailRun(runErr)
+					output.AppendLine(fmt.Sprintf("error: %v", runErr))
+					output.FailRun(runErr)
 				})
 				return
 			}
 
-			a.agentOutputModal.StopSpinner()
-			a.agentOutputModal.AppendLine("Agent run completed.")
+			output.StopSpinner()
+			output.AppendLine("Agent run completed.")
 		}()
 	})
 }
@@ -746,9 +750,9 @@ func DefaultCommands(app *App) []Command {
 					fmt.Sprintf("Archive %s - %s?", issue.Identifier, issue.Title),
 					"Archive",
 					func() {
+						archive := a.api.ArchiveIssue
 						go func() {
-							ctx := context.Background()
-							err := a.GetAPI().ArchiveIssue(ctx, issue.ID)
+							err := archive(context.Background(), issue.ID)
 							a.QueueUpdateDraw(func() {
 								if err != nil {
 									logger.ErrorWithErr(err, "tui.commands: failed to archive issue issue=%s", issue.Identifier)

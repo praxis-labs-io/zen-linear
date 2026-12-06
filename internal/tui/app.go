@@ -337,12 +337,13 @@ func (a *App) Run() error {
 	return err
 }
 
-// Snapshots the fetch seams and generation first: applySettings and resetCachedState replace them while its goroutines run.
+// Snapshots the fetch seams, config and generation first: applySettings and resetCachedState replace them while its goroutines run.
 func (a *App) loadInitialData() {
 	fetchUser := a.fetchCurrentUserFunc
 	generation := a.resetGeneration.Load()
 	pendingSession := a.consumePendingSession()
 	childFetchers := a.teamChildFetchers()
+	place := a.defaultPlace()
 	navFetchers := a.navFetchers()
 	workspace := a.activeWorkspaceName
 	cached, hasCache := a.cachedNavData()
@@ -372,7 +373,7 @@ func (a *App) loadInitialData() {
 				a.rebuildNavigationTree(cached.Teams, cached.Favorites)
 			})
 			<-userDone
-			if a.openInitialList(ctx, pendingSession, cached.Teams, cached.Favorites, childFetchers) {
+			if a.openInitialList(ctx, pendingSession, cached.Teams, cached.Favorites, place, childFetchers) {
 				pendingSession = nil
 			}
 		}
@@ -420,7 +421,7 @@ func (a *App) loadInitialData() {
 		a.QueueUpdateDraw(func() {
 			a.rebuildNavigationTree(fetched.teams, fetched.favorites)
 		})
-		a.openInitialList(ctx, pendingSession, fetched.teams, fetched.favorites, childFetchers)
+		a.openInitialList(ctx, pendingSession, fetched.teams, fetched.favorites, place, childFetchers)
 	}()
 }
 
@@ -431,11 +432,11 @@ func (a *App) reportNavigationFailure(err error) {
 	}
 }
 
-func (a *App) openInitialList(ctx context.Context, state *session.State, teams []linearapi.Team, favorites []linearapi.Favorite, fetchers teamChildFetchers) bool {
+func (a *App) openInitialList(ctx context.Context, state *session.State, teams []linearapi.Team, favorites []linearapi.Favorite, place defaultPlace, fetchers teamChildFetchers) bool {
 	if a.applySessionNavigation(ctx, state, teams, favorites, fetchers) {
 		return true
 	}
-	if !a.applyDefaultNavigation(ctx, teams) {
+	if !a.applyDefaultNavigation(ctx, teams, place, fetchers) {
 		a.QueueUpdateDraw(func() {
 			a.refreshIssuesWithFocusChange(false)
 		})

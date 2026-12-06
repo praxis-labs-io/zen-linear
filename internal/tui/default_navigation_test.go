@@ -105,7 +105,7 @@ func TestApplyDefaultNavigationSelectsTeam(t *testing.T) {
 	teams := defaultNavTeams()
 	app.rebuildNavigationTree(teams, nil)
 
-	app.applyDefaultNavigation(context.Background(), teams)
+	app.applyDefaultNavigation(context.Background(), teams, app.defaultPlace(), app.teamChildFetchers())
 	waitForRefreshCompletion(t, refreshDone)
 
 	nav := currentNavigationNode(t, app)
@@ -130,7 +130,7 @@ func TestApplyDefaultNavigationSelectsProject(t *testing.T) {
 	teams := defaultNavTeams()
 	app.rebuildNavigationTree(teams, nil)
 
-	app.applyDefaultNavigation(context.Background(), teams)
+	app.applyDefaultNavigation(context.Background(), teams, app.defaultPlace(), app.teamChildFetchers())
 	waitForRefreshCompletion(t, refreshDone)
 
 	nav := currentNavigationNode(t, app)
@@ -161,7 +161,7 @@ func TestApplyDefaultNavigationUnknownTeamKeepsAllIssues(t *testing.T) {
 	teams := defaultNavTeams()
 	app.rebuildNavigationTree(teams, nil)
 
-	app.applyDefaultNavigation(context.Background(), teams)
+	app.applyDefaultNavigation(context.Background(), teams, app.defaultPlace(), app.teamChildFetchers())
 
 	nav := currentNavigationNode(t, app)
 	if nav.ID != "all" {
@@ -178,7 +178,7 @@ func TestApplyDefaultNavigationUnknownProjectSelectsTeam(t *testing.T) {
 	teams := defaultNavTeams()
 	app.rebuildNavigationTree(teams, nil)
 
-	app.applyDefaultNavigation(context.Background(), teams)
+	app.applyDefaultNavigation(context.Background(), teams, app.defaultPlace(), app.teamChildFetchers())
 	waitForRefreshCompletion(t, refreshDone)
 
 	nav := currentNavigationNode(t, app)
@@ -199,7 +199,7 @@ func TestApplyDefaultNavigationProjectFetchFailureIsNotReportedAsMissing(t *test
 	teams := defaultNavTeams()
 	app.rebuildNavigationTree(teams, nil)
 
-	app.applyDefaultNavigation(context.Background(), teams)
+	app.applyDefaultNavigation(context.Background(), teams, app.defaultPlace(), app.teamChildFetchers())
 	waitForRefreshCompletion(t, refreshDone)
 
 	if strings.Contains(strings.ToLower(app.statusMessage), "not found") {
@@ -219,7 +219,7 @@ func TestApplyDefaultNavigationWarnsWhenProjectCannotBeAppliedAfterPartialLoadFa
 	teams := defaultNavTeams()
 	app.rebuildNavigationTree(teams, nil)
 
-	app.applyDefaultNavigation(context.Background(), teams)
+	app.applyDefaultNavigation(context.Background(), teams, app.defaultPlace(), app.teamChildFetchers())
 	waitForRefreshCompletion(t, refreshDone)
 
 	nav := currentNavigationNode(t, app)
@@ -237,7 +237,7 @@ func TestApplyDefaultNavigationNoDefaultsIsNoop(t *testing.T) {
 	teams := defaultNavTeams()
 	app.rebuildNavigationTree(teams, nil)
 
-	app.applyDefaultNavigation(context.Background(), teams)
+	app.applyDefaultNavigation(context.Background(), teams, app.defaultPlace(), app.teamChildFetchers())
 
 	nav := currentNavigationNode(t, app)
 	if nav.ID != "all" {

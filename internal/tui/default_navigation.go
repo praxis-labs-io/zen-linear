@@ -10,8 +10,17 @@ import (
 	"github.com/rivo/tview"
 )
 
-func (a *App) applyDefaultNavigation(ctx context.Context, teams []linearapi.Team) bool {
-	teamQuery := strings.TrimSpace(a.config.DefaultTeam)
+type defaultPlace struct {
+	team    string
+	project string
+}
+
+func (a *App) defaultPlace() defaultPlace {
+	return defaultPlace{team: a.config.DefaultTeam, project: a.config.DefaultProject}
+}
+
+func (a *App) applyDefaultNavigation(ctx context.Context, teams []linearapi.Team, place defaultPlace, fetchers teamChildFetchers) bool {
+	teamQuery := strings.TrimSpace(place.team)
 	if teamQuery == "" {
 		return false
 	}
@@ -25,16 +34,16 @@ func (a *App) applyDefaultNavigation(ctx context.Context, teams []linearapi.Team
 		return false
 	}
 
-	projects, projectsErr := a.fetchProjectsFunc(ctx, team.ID)
-	states, statesErr := a.fetchWorkflowStatesFunc(ctx, team.ID)
-	cycles, cyclesErr := a.fetchCyclesFunc(ctx, team.ID)
+	projects, projectsErr := fetchers.projects(ctx, team.ID)
+	states, statesErr := fetchers.states(ctx, team.ID)
+	cycles, cyclesErr := fetchers.cycles(ctx, team.ID)
 	childrenLoaded := projectsErr == nil && statesErr == nil && cyclesErr == nil
 	if !childrenLoaded {
 		logger.Warning("tui.app: failed to load default team children team_id=%s projects_err=%v states_err=%v cycles_err=%v", team.ID, projectsErr, statesErr, cyclesErr)
 	}
 
 	var project *linearapi.Project
-	projectQuery := strings.TrimSpace(a.config.DefaultProject)
+	projectQuery := strings.TrimSpace(place.project)
 	if projectQuery != "" {
 		if projectsErr != nil {
 			logger.Warning("tui.app: failed to load default project team_id=%s project=%q error=%v", team.ID, projectQuery, projectsErr)

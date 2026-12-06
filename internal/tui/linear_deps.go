@@ -8,6 +8,7 @@ import (
 	"github.com/praxis-labs-io/zen-linear/internal/linearapi"
 )
 
+// A settings save replaces these on the event loop, so a goroutine takes what it calls before it starts and never reads them itself.
 type linearDeps struct {
 	api   *linearapi.Client
 	cache *cache.TeamCache
