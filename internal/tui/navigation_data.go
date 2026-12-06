@@ -300,6 +300,17 @@ func (a *App) newTeamGroupNode(teamID, name string) *tview.TreeNode {
 		})
 }
 
+func fetchSortedCycles(fetch func(context.Context, string) ([]linearapi.Cycle, error)) func(context.Context, string) ([]linearapi.Cycle, error) {
+	return func(ctx context.Context, teamID string) ([]linearapi.Cycle, error) {
+		cycles, err := fetch(ctx, teamID)
+		if err != nil {
+			return nil, err
+		}
+		sortCyclesForNavigation(cycles)
+		return cycles, nil
+	}
+}
+
 func sortCyclesForNavigation(cycles []linearapi.Cycle) {
 	sort.SliceStable(cycles, func(i, j int) bool {
 		leftRank := cycleNavigationRank(cycles[i])

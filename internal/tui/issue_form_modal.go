@@ -516,14 +516,9 @@ func (f *IssueFormModal) loadProjects() {
 }
 
 func (f *IssueFormModal) loadCycles() {
-	fetchCycles := f.app.fetchCyclesFunc
+	fetchCycles := fetchSortedCycles(f.app.fetchCyclesFunc)
 	fetch := func(teamID string) ([]linearapi.Cycle, error) {
-		cycles, err := fetchCycles(context.Background(), teamID)
-		if err != nil {
-			return nil, err
-		}
-		sortCyclesForNavigation(cycles)
-		return cycles, nil
+		return fetchCycles(context.Background(), teamID)
 	}
 	loadIssueFormOptions(f, warmFor(f, f.app.GetTeamCycles()), f.team.id, fetch, func(cycles []linearapi.Cycle) {
 		options := make([]pickerOption, 0, len(cycles))

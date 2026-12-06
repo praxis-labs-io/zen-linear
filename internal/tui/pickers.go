@@ -113,21 +113,14 @@ func (a *App) issueFieldOptions(field issueField, scope optionScope, onLoaded fu
 			},
 		})
 	case issueFieldCycle:
-		fetchCycles := a.fetchCyclesFunc
+		fetchCycles := fetchSortedCycles(a.fetchCyclesFunc)
 		showCachedPicker(a, pickerLoad[linearapi.Cycle]{
 			name:   "cycles for picker",
 			teamID: scope.teamID,
 			cached: a.teamCycles,
 			store:  func(loaded []linearapi.Cycle) { a.teamCycles = loaded },
-			load: func(ctx context.Context, teamID string) ([]linearapi.Cycle, error) {
-				loaded, err := fetchCycles(ctx, teamID)
-				if err != nil {
-					return nil, err
-				}
-				sortCyclesForNavigation(loaded)
-				return loaded, nil
-			},
-			fail: onFail,
+			load:   fetchCycles,
+			fail:   onFail,
 			render: func(cycles []linearapi.Cycle) {
 				items := make([]PickerItem, 0, len(cycles))
 				for _, cycle := range cycles {

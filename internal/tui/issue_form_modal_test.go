@@ -616,3 +616,54 @@ func drainQueuedUpdates(t *testing.T, pending chan func()) {
 		}
 	}
 }
+
+func TestCycleOptionsListTheActiveCycleFirst(t *testing.T) {
+	tests := []struct {
+		name   string
+		open   func(app *App)
+		labels func(app *App) []string
+	}{
+		{
+			name: "picker",
+			open: func(app *App) {
+				app.ShowFieldPicker(issueFieldCycle, optionScope{teamID: "team-2"}, "", func(PickerItem) {})
+			},
+			labels: func(app *App) []string {
+				labels := make([]string, 0, len(app.pickerModal.items))
+				for _, item := range app.pickerModal.items {
+					labels = append(labels, item.Label)
+				}
+				return labels
+			},
+		},
+		{
+			name: "issue form",
+			open: func(app *App) {
+				app.issueFormModal.Show(IssueFormOptions{TeamID: "team-2"})
+			},
+			labels: func(app *App) []string { return app.issueFormModal.cycleField.options },
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			app, pending := newIssueFormTestApp(t)
+			app.fetchCyclesFunc = func(context.Context, string) ([]linearapi.Cycle, error) {
+				return []linearapi.Cycle{
+					{ID: "cycle-old", Name: "Old", Number: 1, IsPast: true},
+					{ID: "cycle-now", Name: "Now", Number: 2, IsActive: true},
+				}, nil
+			}
+			tc.open(app)
+			runUpdatesUntil(t, pending, func() bool {
+				return slices.ContainsFunc(tc.labels(app), func(label string) bool { return strings.Contains(label, "Old") })
+			})
+			labels := tc.labels(app)
+			now := slices.IndexFunc(labels, func(label string) bool { return strings.Contains(label, "Now") })
+			old := slices.IndexFunc(labels, func(label string) bool { return strings.Contains(label, "Old") })
+			if now < 0 || now > old {
+				t.Fatalf("cycle options = %q, want the active cycle before the past one", labels)
+			}
+		})
+	}
+}
