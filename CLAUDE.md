@@ -82,9 +82,15 @@ A handful of tickets that only ship together is not that size. Those get a paren
 
 ### Shipping
 
-Feature-complete work ships via the global `ship-feature` skill: `make all` green, push, draft PR, `/code-review`, triage with no tech debt, push then mark ready as separate actions. Manual invocation only.
+The global **`ship-feature` skill** owns the PR flow: `make all`, a headless `/code-review`, triage, and a PR opened ready for review. Cutting a release is the repo's **`release` skill** (see Releasing).
 
-**There is no copy of it in this repo.**
+**Neither runs on its own.** A feature looking finished is not the trigger; Drew asking to ship it is. Say the work is ready and stop there.
+
+**This repo carries no copy of ship-feature.** A copy drifts, and nothing about a stale one reads as stale. A session that can't see the global skill should say so rather than follow a copy.
+
+**Triage leaves no tech debt.** Fix, mitigate or ignore every finding in the same PR. Suggest a ticket only for a complex or risky finding, and file it only when Drew agrees. Never leave an in-code `TODO`.
+
+A PR that resolves a GitHub issue says `Closes #N` in its body. A `ZNL-` reference never closes a GitHub issue, so check `gh issue list` before opening one.
 
 ### Releasing
 
@@ -96,7 +102,7 @@ The version policy is in [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md), and the c
 
 ### Specs
 
-`docs/specs/` holds the design docs that shaped a milestone. `docs/` otherwise describes only what is true today. Durable context lives in Linear project descriptions and tickets. Specs are deleted as a part of branch cleanup.
+A spec for an epic in flight lives in `specs/` at the repo root, tracked. It works out the behaviour and the tickets are written from it. When the epic ships, fold what is true into `docs/`, then delete the spec. `docs/` describes only what is true today and never links into `specs/`. The epic's record is Linear and git.
 
 ## Architecture
 
