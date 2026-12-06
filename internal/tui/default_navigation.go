@@ -10,21 +10,37 @@ import (
 	"github.com/rivo/tview"
 )
 
-func (a *App) applyDefaultNavigation(ctx context.Context, teams []linearapi.Team) bool {
-	teamQuery := strings.TrimSpace(a.config.DefaultTeam)
+type defaultPlace struct {
+	team               string
+	project            string
+	isDefaultWorkspace bool
+	workspaceErr       error
+}
+
+func (a *App) defaultPlace() defaultPlace {
+	isActive, err := a.isDefaultWorkspaceActive()
+	return defaultPlace{
+		team:               a.config.DefaultTeam,
+		project:            a.config.DefaultProject,
+		isDefaultWorkspace: isActive,
+		workspaceErr:       err,
+	}
+}
+
+func (a *App) applyDefaultNavigation(ctx context.Context, teams []linearapi.Team, place defaultPlace, fetchers teamChildFetchers) bool {
+	teamQuery := strings.TrimSpace(place.team)
 	if teamQuery == "" {
 		return false
 	}
-	isActive, err := a.isDefaultWorkspaceActive()
-	if err != nil {
+	if err := place.workspaceErr; err != nil {
 		logger.Warning("tui.app: default team skipped, default workspace unresolved team=%q err=%v", teamQuery, err)
 		a.queueUpdateDraw(func() {
 			a.flashError(fmt.Sprintf("Default team %q skipped: %v", teamQuery, err))
 		})
 		return false
 	}
-	if !isActive {
-		logger.Info("tui.app: default team skipped outside the default workspace workspace=%q", a.activeWorkspaceName)
+	if !place.isDefaultWorkspace {
+		logger.Info("tui.app: default team skipped outside the default workspace team=%q", teamQuery)
 		return false
 	}
 
@@ -37,16 +53,16 @@ func (a *App) applyDefaultNavigation(ctx context.Context, teams []linearapi.Team
 		return false
 	}
 
-	projects, projectsErr := a.fetchProjectsFunc(ctx, team.ID)
-	states, statesErr := a.fetchWorkflowStatesFunc(ctx, team.ID)
-	cycles, cyclesErr := a.fetchCyclesFunc(ctx, team.ID)
+	projects, projectsErr := fetchers.projects(ctx, team.ID)
+	states, statesErr := fetchers.states(ctx, team.ID)
+	cycles, cyclesErr := fetchers.cycles(ctx, team.ID)
 	childrenLoaded := projectsErr == nil && statesErr == nil && cyclesErr == nil
 	if !childrenLoaded {
 		logger.Warning("tui.app: failed to load default team children team_id=%s projects_err=%v states_err=%v cycles_err=%v", team.ID, projectsErr, statesErr, cyclesErr)
 	}
 
 	var project *linearapi.Project
-	projectQuery := strings.TrimSpace(a.config.DefaultProject)
+	projectQuery := strings.TrimSpace(place.project)
 	if projectQuery != "" {
 		if projectsErr != nil {
 			logger.Warning("tui.app: failed to load default project team_id=%s project=%q error=%v", team.ID, projectQuery, projectsErr)

@@ -167,26 +167,34 @@ func (a *App) onTeamExpanded(teamID string, teamNode *tview.TreeNode) {
 		return
 	}
 
+	teamCache := a.cache
+	generation := a.resetGeneration.Load()
 	go func() {
 		logger.Debug("tui.app: loading navigation children team_id=%s", teamID)
 		ctx := context.Background()
 
-		if err := a.cache.PreloadTeamMetadata(ctx, teamID); err != nil {
+		if err := teamCache.PreloadTeamMetadata(ctx, teamID); err != nil {
 			logger.ErrorWithErr(err, "tui.app: team metadata preload incomplete team_id=%s", teamID)
 		}
-		projects, projectsErr := a.cache.GetProjects(ctx, teamID)
-		states, statesErr := a.cache.GetWorkflowStates(ctx, teamID)
-		cycles, cyclesErr := a.cache.GetCycles(ctx, teamID)
+		projects, projectsErr := teamCache.GetProjects(ctx, teamID)
+		states, statesErr := teamCache.GetWorkflowStates(ctx, teamID)
+		cycles, cyclesErr := teamCache.GetCycles(ctx, teamID)
 		if err := cmp.Or(projectsErr, statesErr, cyclesErr); err != nil {
 			logger.ErrorWithErr(err, "tui.app: failed to load navigation children team_id=%s", teamID)
-			a.app.QueueUpdateDraw(func() {
+			a.QueueUpdateDraw(func() {
+				if generation != a.resetGeneration.Load() {
+					return
+				}
 				a.updateStatusBarWithError(err)
 			})
 			return
 		}
 		logger.Debug("tui.app: loaded navigation children team_id=%s projects=%d states=%d cycles=%d", teamID, len(projects), len(states), len(cycles))
 
-		a.app.QueueUpdateDraw(func() {
+		a.QueueUpdateDraw(func() {
+			if generation != a.resetGeneration.Load() {
+				return
+			}
 			if teamChildrenLoaded(teamNode) {
 				setNavFold(teamNode, true)
 				return
@@ -290,6 +298,17 @@ func (a *App) newTeamGroupNode(teamID, name string) *tview.TreeNode {
 			TeamID:  teamID,
 			IsGroup: true,
 		})
+}
+
+func fetchSortedCycles(fetch func(context.Context, string) ([]linearapi.Cycle, error)) func(context.Context, string) ([]linearapi.Cycle, error) {
+	return func(ctx context.Context, teamID string) ([]linearapi.Cycle, error) {
+		cycles, err := fetch(ctx, teamID)
+		if err != nil {
+			return nil, err
+		}
+		sortCyclesForNavigation(cycles)
+		return cycles, nil
+	}
 }
 
 func sortCyclesForNavigation(cycles []linearapi.Cycle) {

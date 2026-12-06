@@ -105,7 +105,7 @@ func TestApplyDefaultNavigationSelectsTeam(t *testing.T) {
 	teams := defaultNavTeams()
 	app.rebuildNavigationTree(teams, nil)
 
-	app.applyDefaultNavigation(context.Background(), teams)
+	app.applyDefaultNavigation(context.Background(), teams, app.defaultPlace(), app.teamChildFetchers())
 	waitForRefreshCompletion(t, refreshDone)
 
 	nav := currentNavigationNode(t, app)
@@ -130,7 +130,7 @@ func TestApplyDefaultNavigationSelectsProject(t *testing.T) {
 	teams := defaultNavTeams()
 	app.rebuildNavigationTree(teams, nil)
 
-	app.applyDefaultNavigation(context.Background(), teams)
+	app.applyDefaultNavigation(context.Background(), teams, app.defaultPlace(), app.teamChildFetchers())
 	waitForRefreshCompletion(t, refreshDone)
 
 	nav := currentNavigationNode(t, app)
@@ -161,7 +161,7 @@ func TestApplyDefaultNavigationUnknownTeamKeepsAllIssues(t *testing.T) {
 	teams := defaultNavTeams()
 	app.rebuildNavigationTree(teams, nil)
 
-	app.applyDefaultNavigation(context.Background(), teams)
+	app.applyDefaultNavigation(context.Background(), teams, app.defaultPlace(), app.teamChildFetchers())
 
 	nav := currentNavigationNode(t, app)
 	if nav.ID != "all" {
@@ -178,7 +178,7 @@ func TestApplyDefaultNavigationUnknownProjectSelectsTeam(t *testing.T) {
 	teams := defaultNavTeams()
 	app.rebuildNavigationTree(teams, nil)
 
-	app.applyDefaultNavigation(context.Background(), teams)
+	app.applyDefaultNavigation(context.Background(), teams, app.defaultPlace(), app.teamChildFetchers())
 	waitForRefreshCompletion(t, refreshDone)
 
 	nav := currentNavigationNode(t, app)
@@ -199,7 +199,7 @@ func TestApplyDefaultNavigationProjectFetchFailureIsNotReportedAsMissing(t *test
 	teams := defaultNavTeams()
 	app.rebuildNavigationTree(teams, nil)
 
-	app.applyDefaultNavigation(context.Background(), teams)
+	app.applyDefaultNavigation(context.Background(), teams, app.defaultPlace(), app.teamChildFetchers())
 	waitForRefreshCompletion(t, refreshDone)
 
 	if strings.Contains(strings.ToLower(app.statusMessage), "not found") {
@@ -219,7 +219,7 @@ func TestApplyDefaultNavigationWarnsWhenProjectCannotBeAppliedAfterPartialLoadFa
 	teams := defaultNavTeams()
 	app.rebuildNavigationTree(teams, nil)
 
-	app.applyDefaultNavigation(context.Background(), teams)
+	app.applyDefaultNavigation(context.Background(), teams, app.defaultPlace(), app.teamChildFetchers())
 	waitForRefreshCompletion(t, refreshDone)
 
 	nav := currentNavigationNode(t, app)
@@ -237,7 +237,7 @@ func TestApplyDefaultNavigationNoDefaultsIsNoop(t *testing.T) {
 	teams := defaultNavTeams()
 	app.rebuildNavigationTree(teams, nil)
 
-	app.applyDefaultNavigation(context.Background(), teams)
+	app.applyDefaultNavigation(context.Background(), teams, app.defaultPlace(), app.teamChildFetchers())
 
 	nav := currentNavigationNode(t, app)
 	if nav.ID != "all" {
@@ -353,7 +353,7 @@ func TestDefaultTeamAppliesOnlyInTheDefaultWorkspace(t *testing.T) {
 			teams := defaultNavTeams()
 			app.rebuildNavigationTree(teams, nil)
 
-			if got := app.applyDefaultNavigation(context.Background(), teams); got != tc.wantApplied {
+			if got := app.applyDefaultNavigation(context.Background(), teams, app.defaultPlace(), app.teamChildFetchers()); got != tc.wantApplied {
 				t.Errorf("applied = %v, want %v", got, tc.wantApplied)
 			}
 		})
@@ -375,7 +375,7 @@ func TestDefaultTeamAppliesToAWorkspaceSharingTheDefaultsKey(t *testing.T) {
 	teams := defaultNavTeams()
 	app.rebuildNavigationTree(teams, nil)
 
-	if !app.applyDefaultNavigation(context.Background(), teams) {
+	if !app.applyDefaultNavigation(context.Background(), teams, app.defaultPlace(), app.teamChildFetchers()) {
 		t.Error("the default team was skipped on the default workspace's own key")
 	}
 }
@@ -395,7 +395,7 @@ func TestADefaultWorkspaceWithNoKeySaysWhyTheTeamWasSkipped(t *testing.T) {
 	teams := defaultNavTeams()
 	app.rebuildNavigationTree(teams, nil)
 
-	if app.applyDefaultNavigation(context.Background(), teams) {
+	if app.applyDefaultNavigation(context.Background(), teams, app.defaultPlace(), app.teamChildFetchers()) {
 		t.Fatal("the default team applied to a workspace that is not the default")
 	}
 	if !strings.Contains(app.statusMessage, "ZEN_TEST_KEY_UNSET") {

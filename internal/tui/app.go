@@ -337,12 +337,13 @@ func (a *App) Run() error {
 	return err
 }
 
-// Snapshots the fetch seams and generation first: applySettings and resetCachedState replace them while its goroutines run.
+// Snapshots the fetch seams, config and generation first: applySettings and resetCachedState replace them while its goroutines run.
 func (a *App) loadInitialData() {
 	fetchUser := a.fetchCurrentUserFunc
 	generation := a.resetGeneration.Load()
 	pendingSession := a.consumePendingSession()
 	childFetchers := a.teamChildFetchers()
+	place := a.defaultPlace()
 	navFetchers := a.navFetchers()
 	workspace := a.activeWorkspaceName
 	cached, hasCache := a.cachedNavData()
@@ -372,7 +373,7 @@ func (a *App) loadInitialData() {
 				a.rebuildNavigationTree(cached.Teams, cached.Favorites)
 			})
 			<-userDone
-			if a.openInitialList(ctx, pendingSession, cached.Teams, cached.Favorites, childFetchers) {
+			if a.openInitialList(ctx, pendingSession, cached.Teams, cached.Favorites, place, childFetchers) {
 				pendingSession = nil
 			}
 		}
@@ -420,7 +421,7 @@ func (a *App) loadInitialData() {
 		a.QueueUpdateDraw(func() {
 			a.rebuildNavigationTree(fetched.teams, fetched.favorites)
 		})
-		a.openInitialList(ctx, pendingSession, fetched.teams, fetched.favorites, childFetchers)
+		a.openInitialList(ctx, pendingSession, fetched.teams, fetched.favorites, place, childFetchers)
 	}()
 }
 
@@ -431,11 +432,11 @@ func (a *App) reportNavigationFailure(err error) {
 	}
 }
 
-func (a *App) openInitialList(ctx context.Context, state *session.State, teams []linearapi.Team, favorites []linearapi.Favorite, fetchers teamChildFetchers) bool {
+func (a *App) openInitialList(ctx context.Context, state *session.State, teams []linearapi.Team, favorites []linearapi.Favorite, place defaultPlace, fetchers teamChildFetchers) bool {
 	if a.applySessionNavigation(ctx, state, teams, favorites, fetchers) {
 		return true
 	}
-	if !a.applyDefaultNavigation(ctx, teams) {
+	if !a.applyDefaultNavigation(ctx, teams, place, fetchers) {
 		a.QueueUpdateDraw(func() {
 			a.refreshIssuesWithFocusChange(false)
 		})
@@ -485,6 +486,8 @@ func (a *App) applySettings(newCfg config.Config) {
 	a.config = newCfg
 	a.rebuildCommands()
 
+	token := a.api.Token()
+
 	if newCfg.Theme != old.Theme || newCfg.Density != old.Density || newCfg.RoundedBorders != old.RoundedBorders {
 		a.applyThemeAndDensity()
 	}
@@ -502,7 +505,7 @@ func (a *App) applySettings(newCfg config.Config) {
 	}
 
 	if newCfg.Images != old.Images {
-		a.rebuildImageStore(newCfg.LinearAPIKey, a.apiUseBearer)
+		a.rebuildImageStore(token, a.apiUseBearer)
 		a.updateDetailsView()
 	}
 
@@ -512,12 +515,12 @@ func (a *App) applySettings(newCfg config.Config) {
 			a.pendingSession = &snapshot
 		}
 		logger.Debug("tui.app: connection changed, reloading the workspace")
-		a.reloadWorkspace()
+		a.reloadWorkspace(token)
 		return
 	}
 
 	if newCfg.CacheTTL != old.CacheTTL {
-		a.rebuildLinearDeps()
+		a.rebuildLinearDeps(token)
 	}
 
 	a.restoreModalFocus()
@@ -527,9 +530,9 @@ func (a *App) applySettings(newCfg config.Config) {
 	a.reportPendingWarning()
 }
 
-func (a *App) rebuildLinearDeps() {
+func (a *App) rebuildLinearDeps(token string) {
 	a.linearDeps = newLinearDeps(linearapi.ClientConfig{
-		Token:          a.config.LinearAPIKey,
+		Token:          token,
 		Endpoint:       a.config.APIEndpoint,
 		Timeout:        a.config.Timeout,
 		UseBearer:      a.apiUseBearer,
@@ -537,9 +540,9 @@ func (a *App) rebuildLinearDeps() {
 	}, a.config.CacheTTL)
 }
 
-func (a *App) reloadWorkspace() {
-	a.rebuildLinearDeps()
-	a.rebuildImageStore(a.config.LinearAPIKey, a.apiUseBearer)
+func (a *App) reloadWorkspace(token string) {
+	a.rebuildLinearDeps(token)
+	a.rebuildImageStore(token, a.apiUseBearer)
 
 	logger.Debug("tui.app: resetting cached state before reload")
 	a.resetCachedState()
