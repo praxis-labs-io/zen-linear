@@ -322,9 +322,13 @@ func (a *App) showLabelFilter() {
 		return
 	}
 	fetchLabels := a.fetchIssueLabelsFunc
+	generation := a.resetGeneration.Load()
 	go func() {
 		labels, err := fetchLabels(context.Background(), teamID)
 		a.QueueUpdateDraw(func() {
+			if generation != a.resetGeneration.Load() {
+				return
+			}
 			if err != nil {
 				a.updateStatusBarWithError(err)
 				return

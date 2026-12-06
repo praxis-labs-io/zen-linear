@@ -195,6 +195,7 @@ func (a *App) onNavigationSelected(node *NavigationNode, issueID ...string) {
 
 func (a *App) preloadTeamMetadata(teamID string) {
 	teamCache := a.cache
+	generation := a.resetGeneration.Load()
 	go func() {
 		logger.Debug("tui.app: preloading team metadata team_id=%s", teamID)
 		ctx := context.Background()
@@ -208,6 +209,9 @@ func (a *App) preloadTeamMetadata(teamID string) {
 
 		logger.Debug("tui.app: loaded team metadata team_id=%s users_count=%d projects_count=%d states_count=%d cycles_count=%d", teamID, len(users), len(projects), len(states), len(cycles))
 		a.QueueUpdateDraw(func() {
+			if generation != a.resetGeneration.Load() {
+				return
+			}
 			a.teamUsers = users
 			a.teamProjects = projects
 			a.workflowStates = states

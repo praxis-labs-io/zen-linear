@@ -168,6 +168,7 @@ func (a *App) onTeamExpanded(teamID string, teamNode *tview.TreeNode) {
 	}
 
 	teamCache := a.cache
+	generation := a.resetGeneration.Load()
 	go func() {
 		logger.Debug("tui.app: loading navigation children team_id=%s", teamID)
 		ctx := context.Background()
@@ -181,6 +182,9 @@ func (a *App) onTeamExpanded(teamID string, teamNode *tview.TreeNode) {
 		if err := cmp.Or(projectsErr, statesErr, cyclesErr); err != nil {
 			logger.ErrorWithErr(err, "tui.app: failed to load navigation children team_id=%s", teamID)
 			a.QueueUpdateDraw(func() {
+				if generation != a.resetGeneration.Load() {
+					return
+				}
 				a.updateStatusBarWithError(err)
 			})
 			return
@@ -188,6 +192,9 @@ func (a *App) onTeamExpanded(teamID string, teamNode *tview.TreeNode) {
 		logger.Debug("tui.app: loaded navigation children team_id=%s projects=%d states=%d cycles=%d", teamID, len(projects), len(states), len(cycles))
 
 		a.QueueUpdateDraw(func() {
+			if generation != a.resetGeneration.Load() {
+				return
+			}
 			if teamChildrenLoaded(teamNode) {
 				setNavFold(teamNode, true)
 				return

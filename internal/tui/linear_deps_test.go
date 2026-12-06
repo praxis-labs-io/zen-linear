@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -19,6 +21,16 @@ import (
 type testEventLoop struct {
 	queue chan func()
 	ran   int
+	names []string
+}
+
+func (l *testEventLoop) hasRunFrom(spawner string) bool {
+	for _, name := range l.names {
+		if strings.Contains(name, spawner+".func") {
+			return true
+		}
+	}
+	return false
 }
 
 func (l *testEventLoop) runUntil(t *testing.T, settled func(ran int) bool) {
@@ -29,6 +41,7 @@ func (l *testEventLoop) runUntil(t *testing.T, settled func(ran int) bool) {
 		case update := <-l.queue:
 			update()
 			l.ran++
+			l.names = append(l.names, runtime.FuncForPC(reflect.ValueOf(update).Pointer()).Name())
 		case <-deadline:
 			t.Fatal("background work did not settle")
 		}
@@ -221,6 +234,55 @@ func TestBackgroundWorkSurvivesASettingsSave(t *testing.T) {
 			settled := tc.start(t, app)
 			saveCacheTTLSetting(app)
 			loop.runUntil(t, settled)
+		})
+	}
+}
+
+func TestWorkStartedBeforeAWorkspaceReloadIsDropped(t *testing.T) {
+	tests := []struct {
+		name    string
+		spawner string
+		start   func(app *App)
+		landed  func(app *App) bool
+	}{
+		{
+			name:    "team metadata preload",
+			spawner: "preloadTeamMetadata",
+			start:   func(app *App) { app.preloadTeamMetadata("team-1") },
+			landed:  func(app *App) bool { return app.metadataTeamID != "" },
+		},
+		{
+			name:    "label filter",
+			spawner: "showLabelFilter",
+			start: func(app *App) {
+				app.fetchIssueLabelsFunc = func(context.Context, string) ([]linearapi.IssueLabel, error) {
+					return []linearapi.IssueLabel{{ID: "label-1", Name: "Bug"}}, nil
+				}
+				app.selectedNavigation = &NavigationNode{ID: "team-1", TeamID: "team-1", IsTeam: true}
+				app.showLabelFilter()
+			},
+			landed: func(app *App) bool { return app.pages.HasPage("multi_select") },
+		},
+		{
+			name:    "team expanded",
+			spawner: "onTeamExpanded",
+			start: func(app *App) {
+				app.rebuildNavigationTree(depsRaceTeams(), nil)
+				app.onTeamExpanded("team-1", app.findTeamTreeNode("team-1"))
+			},
+			landed: func(app *App) bool { return strings.Contains(app.statusBar.GetText(true), "Error:") },
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			app, loop := newDepsRaceTestApp(t)
+			tc.start(app)
+			app.resetCachedState()
+			loop.runUntil(t, func(int) bool { return loop.hasRunFrom(tc.spawner) })
+			if tc.landed(app) {
+				t.Fatal("a result fetched for the workspace before the reload landed after it")
+			}
 		})
 	}
 }
