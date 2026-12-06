@@ -321,9 +321,9 @@ func (a *App) showLabelFilter() {
 		a.updateStatusBarWithError(fmt.Errorf("team context is required"))
 		return
 	}
-	teamCache := a.cache
+	fetchLabels := a.fetchIssueLabelsFunc
 	go func() {
-		labels, err := teamCache.GetIssueLabels(context.Background(), teamID)
+		labels, err := fetchLabels(context.Background(), teamID)
 		a.QueueUpdateDraw(func() {
 			if err != nil {
 				a.updateStatusBarWithError(err)
