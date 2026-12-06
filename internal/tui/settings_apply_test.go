@@ -133,7 +133,6 @@ func TestApplySettingsSeedsTheRebuiltClientWithTheRotatedToken(t *testing.T) {
 	}
 }
 
-// newFakeWorkspaceServer answers the launch queries with a one-team workspace, refusing with 401 any request authorize rejects.
 func newFakeWorkspaceServer(t *testing.T, authorize func(auth, query string) bool) *httptest.Server {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
