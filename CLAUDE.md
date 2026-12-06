@@ -6,7 +6,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Drew's Go/tview terminal client for Linear, at praxis-labs-io/zen-linear (`origin`). It began as a fork of roeyazroel/linear-tui and separated on 2026-08-02: there is no `upstream` remote and nothing here is written with an upstream PR in mind. The MIT license retains Roey Azroel's copyright alongside Drew's and the README acknowledges the original. Both stay; that is settled and is not revisited.
 
-**`main` is the product branch.** Feature work flows ticket → branch → PR on `origin` (see Project Management); genuinely trivial tweaks (a typo, a one-liner) still commit straight to `main`. A pre-push hook rejects pushes to `main`, so agent work always goes through a branch. The installed binary is built from here to `~/.local/bin/zen-linear`; **rebuild after changes or Drew keeps running the old code**:
+**`main` is the product branch.** Feature work flows ticket → branch → PR on `origin` (see Project Management).
+
+Two things skip the PR and commit straight to `main`:
+
+- Genuinely trivial tweaks. A typo, a one-liner.
+- **Doc-only changes with no code.** Markdown, comments, `CLAUDE.md`, rules files, specs. A PR for prose is ceremony.
+
+A tracked pre-push hook rejects pushes to `main`, so an agent commits these and Drew pushes them. Don't reach for `--no-verify`.
+
+The installed binary is built from here to `~/.local/bin/zen-linear`; **rebuild after changes or Drew keeps running the old code**:
 
 ```sh
 make install
