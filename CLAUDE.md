@@ -39,7 +39,7 @@ Run checks directly, never through a pipe that swallows exit codes (`make lint |
 
 ### Lint version pin
 
-CI pins golangci-lint **v2.12.2** (`.github/workflows/ci.yml`), matching what brew currently ships. `make lint` needs no `GOTOOLCHAIN` override and reports what CI reports.
+CI pins golangci-lint **v2.15.0** (`.github/workflows/ci.yml`), matching what brew currently ships. `make lint` needs no `GOTOOLCHAIN` override and reports what CI reports.
 
 Keep the pin current with the local version. The old v2.8.0 pin drifted four versions behind, which meant local runs and CI disagreed and v2.8.0 panicked under newer Go toolchains.
 
@@ -74,7 +74,6 @@ A handful of tickets that only ship together is not that size. Those get a paren
 ### Tickets
 
 - Every ticket gets the team, exactly one project, a priority, and a status. No orphans.
-- Create tickets as we go; never dump a full backlog up front.
 - PR-sized scoping: 1 ticket = 1 branch = 1 PR as the rule of thumb. Don't split tightly-related work that ships together; don't group independent slices.
 - Keep descriptions lean: clear title, short goal and scope. No boilerplate acceptance criteria.
 - Use Linear's generated branch name (`gitBranchName` from the MCP), never an invented one.
@@ -303,7 +302,7 @@ refits on a resize alone.
 
 ### Theme system
 
-The five themes and what they take from the terminal are in [docs/configuration.md](docs/configuration.md). What follows is what the code has to keep true.
+The six themes and what they take from the terminal are in [docs/configuration.md](docs/configuration.md). What follows is what the code has to keep true.
 
 Themes are structs in `internal/tui/theme.go` registered in `ThemeRegistry`. Optional fields (`InverseText`, `StatusReview`, `StatusTriage`, `AssigneeText`, `Success`) have fallback methods so legacy themes need no changes.
 
