@@ -71,6 +71,7 @@ func (row *startupDefaultsRow) seed(chosen startupDefaults) {
 func (row *startupDefaultsRow) release() {
 	row.teamsLoad++
 	row.projectsLoad++
+	row.source = linearDeps{}
 	row.scopedDeps = make(map[string]linearDeps)
 }
 

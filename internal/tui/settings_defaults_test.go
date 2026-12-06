@@ -186,6 +186,24 @@ func TestAnotherWorkspaceListsItsTeamsWithItsOwnKey(t *testing.T) {
 	}
 }
 
+func TestClosingSettingsDropsAnotherWorkspacesClient(t *testing.T) {
+	app, queued := newStartupDefaultsTestApp(t, config.Config{Workspaces: twoWorkspaces(t), DefaultWorkspace: "Main"})
+	app.config.APIEndpoint = (&teamsServer{}).start(t)
+	app.activeWorkspaceName = "Main"
+	app.config.LinearAPIKey = "main-key"
+	row := app.settingsModal.startupDefaults
+	app.settingsModal.Show()
+	waitForLoads(t, queued, 1)
+	choose(t, row.workspaceField, "Other")
+	waitForLoads(t, queued, 1)
+
+	app.settingsModal.Hide()
+
+	if len(row.scopedDeps) != 0 || row.source.fetchTeamsFunc != nil {
+		t.Error("the form still holds Other's client after it closed")
+	}
+}
+
 func TestALateAnswerForALeftWorkspaceIsDropped(t *testing.T) {
 	app, queued := newStartupDefaultsTestApp(t, config.Config{
 		Workspaces:       twoWorkspaces(t),
