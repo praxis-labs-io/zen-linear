@@ -76,7 +76,7 @@ func (a *App) switchWorkspace(name string) {
 	a.apiUseBearer = false
 	a.apiOnUnauthorized = nil
 	a.config.LinearAPIKey = key
-	a.reloadWorkspace()
+	a.reloadWorkspace(key)
 	a.updateAllPaneTitles()
 	a.flashSuccess(fmt.Sprintf("Switched to %s", workspace.Name))
 }

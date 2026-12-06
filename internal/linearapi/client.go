@@ -32,7 +32,7 @@ type ClientConfig struct {
 type Client struct {
 	httpClient *http.Client
 	endpoint   string
-	token      string
+	auth       *authTransport
 	client     *gqlClient
 	limits     *rateLimitTracker
 }
@@ -74,10 +74,17 @@ func NewClient(cfg ClientConfig) *Client {
 	return &Client{
 		httpClient: httpClient,
 		endpoint:   endpoint,
-		token:      cfg.Token,
+		auth:       transport,
 		client:     &gqlClient{inner: graphql.NewClient(endpoint, httpClient)},
 		limits:     &retry.limits,
 	}
+}
+
+// Token returns the token requests are sent with, which a refresh after a 401 may have rotated.
+func (c *Client) Token() string {
+	c.auth.mu.Lock()
+	defer c.auth.mu.Unlock()
+	return c.auth.Token
 }
 
 // Queries are marked replayable and mutations are not, so no write is resent.
