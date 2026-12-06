@@ -87,7 +87,7 @@ func resolveDefaultWorkspace(workspaces []config.Workspace, name string) (config
 			continue
 		}
 		if workspace.APIKey() == "" {
-			return config.Workspace{}, fmt.Errorf("%s is not set, so %s's teams cannot be listed", workspace.APIKeyEnv, workspace.Name)
+			return config.Workspace{}, fmt.Errorf("%s is not set for %s", workspace.APIKeyEnv, workspace.Name)
 		}
 		return workspace, nil
 	}
@@ -99,11 +99,14 @@ func (row *startupDefaultsRow) depsFor(name string) (deps linearDeps, isLive boo
 	if len(workspaces) == 0 {
 		return row.app.linearDeps, true, nil
 	}
+	if _, hasKey := config.FirstAvailableWorkspace(workspaces); name == "" && !hasKey {
+		return row.app.linearDeps, true, nil
+	}
 	workspace, err := resolveDefaultWorkspace(workspaces, name)
 	if err != nil {
 		return linearDeps{}, false, err
 	}
-	if workspace.Name == row.app.activeWorkspaceName {
+	if workspace.APIKey() == row.app.config.LinearAPIKey {
 		return row.app.linearDeps, true, nil
 	}
 	if scoped, ok := row.scopedDeps[workspace.Name]; ok {

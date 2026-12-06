@@ -163,6 +163,7 @@ func TestAnotherWorkspaceListsItsTeamsWithItsOwnKey(t *testing.T) {
 	server := &teamsServer{}
 	app.config.APIEndpoint = server.start(t)
 	app.activeWorkspaceName = "Main"
+	app.config.LinearAPIKey = "main-key"
 	row := app.settingsModal.startupDefaults
 	app.settingsModal.Show()
 	waitForLoads(t, queued, 2)
@@ -193,6 +194,7 @@ func TestALateAnswerForALeftWorkspaceIsDropped(t *testing.T) {
 	server := &teamsServer{}
 	app.config.APIEndpoint = server.start(t)
 	app.activeWorkspaceName = "Main"
+	app.config.LinearAPIKey = "main-key"
 	answer := make(chan struct{})
 	app.fetchTeamsFunc = func(context.Context) ([]linearapi.Team, error) {
 		<-answer
@@ -235,6 +237,7 @@ func TestStartupDefaultsKeepWhatTheyCannotList(t *testing.T) {
 				DefaultTeam:      tc.team,
 			})
 			app.activeWorkspaceName = "Main"
+			app.config.LinearAPIKey = "main-key"
 			if tc.teamsErr != nil {
 				app.fetchTeamsFunc = func(context.Context) ([]linearapi.Team, error) { return nil, tc.teamsErr }
 			}
@@ -280,6 +283,48 @@ func TestWithoutWorkspacesTheRowListsTheCurrentSession(t *testing.T) {
 	}
 }
 
+func TestWithNoWorkspaceKeySetTheFirstWithAKeyListsTheCurrentSession(t *testing.T) {
+	app, queued := newStartupDefaultsTestApp(t, config.Config{
+		Workspaces:  []config.Workspace{{Name: "Main", APIKeyEnv: "ZEN_TEST_KEY_UNSET"}},
+		DefaultTeam: "NEX",
+	})
+	app.navTeams = defaultNavTeams()
+	row := app.settingsModal.startupDefaults
+	app.settingsModal.Show()
+	waitForLoads(t, queued, 1)
+
+	if got := pickerText(row.teamField); got != "Nexa (NEX)" {
+		t.Errorf("team shows %q, want the session's Nexa (NEX)", got)
+	}
+}
+
+func TestAWorkspaceSharingTheSessionsKeyListsTheSessionsTeams(t *testing.T) {
+	t.Setenv("ZEN_TEST_KEY_SHARED", "shared-key")
+	app, queued := newStartupDefaultsTestApp(t, config.Config{
+		Workspaces: []config.Workspace{
+			{Name: "A", APIKeyEnv: "ZEN_TEST_KEY_SHARED"},
+			{Name: "B", APIKeyEnv: "ZEN_TEST_KEY_SHARED"},
+		},
+		DefaultWorkspace: "B",
+		DefaultTeam:      "NEX",
+	})
+	server := &teamsServer{}
+	app.config.APIEndpoint = server.start(t)
+	app.config.LinearAPIKey = "shared-key"
+	app.activeWorkspaceName = "A"
+	app.navTeams = defaultNavTeams()
+	row := app.settingsModal.startupDefaults
+	app.settingsModal.Show()
+	waitForLoads(t, queued, 1)
+
+	if got := server.authorizations(); len(got) != 0 {
+		t.Errorf("the session's own key was fetched again %d times", len(got))
+	}
+	if got := pickerText(row.teamField); got != "Nexa (NEX)" {
+		t.Errorf("team shows %q, want Nexa (NEX)", got)
+	}
+}
+
 func pressKeys(fm *FormModal, keys ...tcell.Key) {
 	capture := fm.frame.GetInputCapture()
 	for _, key := range keys {
@@ -298,6 +343,7 @@ func TestATeamPickerSaysItIsLoadingUntilTheWorkspacesTeamsLand(t *testing.T) {
 	app, queued := newStartupDefaultsTestApp(t, config.Config{Workspaces: twoWorkspaces(t), DefaultWorkspace: "Main"})
 	app.config.APIEndpoint = (&teamsServer{}).start(t)
 	app.activeWorkspaceName = "Main"
+	app.config.LinearAPIKey = "main-key"
 	row := app.settingsModal.startupDefaults
 	fm := app.settingsModal.fm
 	app.settingsModal.Show()
