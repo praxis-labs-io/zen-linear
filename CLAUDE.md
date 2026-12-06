@@ -64,7 +64,7 @@ curl -s https://proxy.golang.org/github.com/rhysd/actionlint/@v/vX.Y.Z.mod | gre
 
 Work is tracked in Linear: Praxis Labs workspace, **Zen Linear** team (key `ZNL`, tickets `ZNL-###`), reached through the `linear-zen-linear` MCP server declared in `.mcp.json`. Address projects and statuses **by name, never a UUID**; ids don't survive workspace moves.
 
-The bucket names are shared with other teams, so `save_issue` resolving a bare project name can land on another team's copy and fail the call. Pass the Zen Linear project id in that one argument when it does.
+The bucket names are shared with other teams, and `save_issue` does not scope the project lookup by the `team` passed beside it, so a bare bucket name fails as matching more than one project. Resolve it with `list_projects` for the Zen Linear team, pass that id for the one call, and never write it down: it is the kind of id the rule above bans.
 
 ### Projects
 
@@ -82,7 +82,7 @@ A handful of tickets that only ship together is not that size. Those get a paren
 
 ### Tickets
 
-- Every ticket gets the team, exactly one project, a priority, and a status. No orphans.
+- Every ticket gets the team, exactly one project, a priority, a label, and a status. No orphans. The kind of work is the label: Bug, Feature, Improvement, Performance, Hygiene, Infra or Chore.
 - PR-sized scoping: 1 ticket = 1 branch = 1 PR as the rule of thumb. Don't split tightly-related work that ships together; don't group independent slices.
 - Keep descriptions lean: clear title, short goal and scope. No boilerplate acceptance criteria.
 - Use Linear's generated branch name (`gitBranchName` from the MCP), never an invented one.
