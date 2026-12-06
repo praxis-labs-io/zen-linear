@@ -485,10 +485,7 @@ func (a *App) applySettings(newCfg config.Config) {
 	a.config = newCfg
 	a.rebuildCommands()
 
-	token := newCfg.LinearAPIKey
-	if token == old.LinearAPIKey {
-		token = a.api.Token()
-	}
+	token := a.api.Token()
 
 	if newCfg.Theme != old.Theme || newCfg.Density != old.Density || newCfg.RoundedBorders != old.RoundedBorders {
 		a.applyThemeAndDensity()
