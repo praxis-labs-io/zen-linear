@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"reflect"
 	"runtime"
 	"strings"
@@ -78,6 +79,12 @@ func saveCacheTTLSetting(app *App) {
 	app.applySettings(cfg)
 }
 
+func saveThemeSetting(app *App) {
+	cfg := app.config
+	cfg.Theme = config.ThemeHighContrast
+	app.applySettings(cfg)
+}
+
 func statusShowsError(app *App) func(int) bool {
 	return func(int) bool { return strings.Contains(app.statusBar.GetText(true), "Error:") }
 }
@@ -98,6 +105,7 @@ func depsRaceFavorites() []linearapi.Favorite {
 func TestBackgroundWorkSurvivesASettingsSave(t *testing.T) {
 	tests := []struct {
 		name  string
+		save  func(app *App)
 		start func(t *testing.T, app *App) (settled func(ran int) bool)
 	}{
 		{
@@ -157,6 +165,31 @@ func TestBackgroundWorkSurvivesASettingsSave(t *testing.T) {
 				app.agentPromptModal.workspaceField.SetText(t.TempDir())
 				app.agentPromptModal.HandleKey(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModCtrl))
 				return statusShowsError(app)
+			},
+		},
+		{
+			name: "agent run across a modal rebuild",
+			save: saveThemeSetting,
+			start: func(t *testing.T, app *App) func(int) bool {
+				app.config.AgentProvider = config.DefaultAgentProvider
+				issue := linearapi.Issue{ID: "issue-1", Title: "Test"}
+				app.selectedIssue = &issue
+				app.fetchIssueByID = func(_ context.Context, id string) (linearapi.Issue, error) {
+					return linearapi.Issue{ID: id, Title: "Test"}, nil
+				}
+				app.agentRunner = &agents.Runner{
+					LookPath: func(string) (string, error) { return "agent", nil },
+					ExecCmd: func(ctx context.Context, _ string, _ ...string) *exec.Cmd {
+						return exec.CommandContext(ctx, "true")
+					},
+				}
+				handleAskAgent(app)
+				app.agentPromptModal.promptField.SetText("Summarize", true)
+				app.agentPromptModal.workspaceField.SetText(t.TempDir())
+				app.agentPromptModal.HandleKey(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModCtrl))
+				return func(int) bool {
+					return strings.Contains(app.agentOutputModal.statusView.GetText(true), "Completed")
+				}
 			},
 		},
 		{
@@ -232,7 +265,11 @@ func TestBackgroundWorkSurvivesASettingsSave(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			app, loop := newDepsRaceTestApp(t)
 			settled := tc.start(t, app)
-			saveCacheTTLSetting(app)
+			save := tc.save
+			if save == nil {
+				save = saveCacheTTLSetting
+			}
+			save(app)
 			loop.runUntil(t, settled)
 		})
 	}

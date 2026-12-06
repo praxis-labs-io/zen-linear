@@ -141,30 +141,34 @@ func handleAskAgent(a *App) {
 			}
 
 			ctx, cancel := context.WithCancel(context.Background())
+			shown := make(chan *AgentOutputModal, 1)
 			a.QueueUpdateDraw(func() {
+				output := a.agentOutputModal
 				title := fmt.Sprintf("%s Output", selected.Name())
-				a.agentOutputModal.Show(title, cancel)
-				a.agentOutputModal.AppendLine(fmt.Sprintf("Starting %s agent run...", selected.Name()))
+				output.Show(title, cancel)
+				output.AppendLine(fmt.Sprintf("Starting %s agent run...", selected.Name()))
+				shown <- output
 			})
+			output := <-shown
 
 			runErr := runner.Run(ctx, selected, prompt, issueContext, options, func(event agents.AgentEvent) {
-				a.agentOutputModal.AppendEvent(event)
+				output.AppendEvent(event)
 			}, func(line string) {
-				a.agentOutputModal.AppendRawLine(line)
+				output.AppendRawLine(line)
 			}, func(runErr error) {
-				a.agentOutputModal.AppendLine(fmt.Sprintf("error: %v", runErr))
+				output.AppendLine(fmt.Sprintf("error: %v", runErr))
 			})
 
 			if runErr != nil {
 				a.QueueUpdateDraw(func() {
-					a.agentOutputModal.AppendLine(fmt.Sprintf("error: %v", runErr))
-					a.agentOutputModal.FailRun(runErr)
+					output.AppendLine(fmt.Sprintf("error: %v", runErr))
+					output.FailRun(runErr)
 				})
 				return
 			}
 
-			a.agentOutputModal.StopSpinner()
-			a.agentOutputModal.AppendLine("Agent run completed.")
+			output.StopSpinner()
+			output.AppendLine("Agent run completed.")
 		}()
 	})
 }
